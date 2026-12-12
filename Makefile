@@ -39,7 +39,8 @@ GPU_HASH ?= 0x09bf7db223e17525
         arm-run-check arm9p-native-test instruction-census rust-boot rust-boot-check rust-9p-check rust-eval \
         linux-3.19-build linux-3.19-share linux-3.19-boot linux-3.19-check \
         linux-4.19-build linux-4.19-share linux-4.19-boot linux-4.19-check \
-        linux-wasm linux-wasm-check linux-wasm-serve linux-4.19-wasm-check \
+        linux-5.15-build linux-5.15-share linux-5.15-boot linux-5.15-check \
+        linux-wasm linux-wasm-check linux-wasm-serve linux-4.19-wasm-check linux-5.15-wasm-check \
         web web-check game-core-test referee-test referee-selftest referee-check \
         referee-demo game-app game-app-check world-maker-check \
         gpu-protocol-test gpu-device-test gpu-selftest gpu-selftest-negative \
@@ -70,9 +71,13 @@ help:
 	  '  make linux-4.19-build  build Linux 4.19.325 with the pinned builder' \
 	  '  make linux-4.19-boot   boot 4.19.325 with $(SHARE) at /v9fs (unlimited)' \
 	  '  make linux-4.19-check  scripted 4.19.325 boot to the guest shell' \
-	  '  make linux-wasm       build the browser console + both kernel assets' \
+	  '  make linux-5.15-build  build Linux 5.15.227 with the pinned builder' \
+	  '  make linux-5.15-boot   boot 5.15.227 with $(SHARE) at /v9fs (unlimited)' \
+	  '  make linux-5.15-check  scripted 5.15.227 boot to the guest shell' \
+	  '  make linux-wasm       build the browser console + all kernel assets' \
 	  '  make linux-wasm-check headless 3.19 browser-console boot gate' \
 	  '  make linux-4.19-wasm-check headless 4.19 browser-console boot gate' \
+	  '  make linux-5.15-wasm-check headless 5.15 browser-console boot gate' \
 	  '  make linux-wasm-serve serve web/ at http://localhost:8080/linux/' \
 	  '  make instruction-census  decode census of a full boot to the guest shell (Docker-free)' \
 	  '  make mutation        mutation negative control (slow, diagnostic)' \
@@ -257,6 +262,35 @@ linux-4.19-check: linux-4.19-share
 	    --initramfs $(LINUX_419_INITRAMFS) \
 	    --initramfs-base $(LINUX_419_INITRAMFS_BASE) $(LINUX_419_9P_ARGS)
 
+# Linux 5.15.227: same VExpress board/boot protocol, 128 MiB guest. The
+# initramfs is the shared 3.19 BusyBox rootfs at 16 MiB (32 MiB if needed).
+LINUX_515_DIR ?= build/linux-5.15
+LINUX_515_IMAGE ?= $(LINUX_515_DIR)/Image-5.15.227
+LINUX_515_DTB ?= $(LINUX_515_DIR)/vexpress-armjs-5.15.dtb
+LINUX_515_INITRAMFS ?= $(LINUX_515_DIR)/initramfs-5.15.227.cpio.gz
+LINUX_515_INITRAMFS_BASE ?= 0x01000000
+LINUX_515_SHARE ?= $(SHARE)
+LINUX_515_9P_ARGS ?= --9p $(LINUX_515_SHARE)
+LINUX_515_MAX_STEPS ?= 0
+
+linux-5.15-build:
+	./misc/linux-5.15/build.sh
+
+linux-5.15-share: linux-3.19-share
+
+linux-5.15-boot: linux-5.15-share
+	cargo run --release --quiet --manifest-path rust/arm-run/Cargo.toml -- \
+	    --boot --image $(LINUX_515_IMAGE) --dtb $(LINUX_515_DTB) \
+	    --initramfs $(LINUX_515_INITRAMFS) \
+	    --initramfs-base $(LINUX_515_INITRAMFS_BASE) \
+	    --max-steps $(LINUX_515_MAX_STEPS) $(LINUX_515_9P_ARGS) $(RUST_BOOT_ARGS)
+
+linux-5.15-check: linux-5.15-share
+	$(PYTHON) scripts/rust_boot_check.py --timeout $${RUST_BOOT_TIMEOUT:-300} \
+	    --image $(LINUX_515_IMAGE) --dtb $(LINUX_515_DTB) \
+	    --initramfs $(LINUX_515_INITRAMFS) \
+	    --initramfs-base $(LINUX_515_INITRAMFS_BASE) $(LINUX_515_9P_ARGS)
+
 # Browser demo: the same 3.19 image booted by the wasm32 machine, with the
 # Lodolite terminal linked straight into the module's PL011. Artifacts are
 # staged in web/linux/ so the local server and the Pages deploy are identical.
@@ -278,6 +312,11 @@ linux-wasm:
 	    cp $(LINUX_419_DTB) $(LINUX_WASM_WEB)/vexpress-armjs-4.19.dtb; \
 	    cp $(LINUX_419_INITRAMFS) $(LINUX_WASM_WEB)/initramfs-4.19.325.cpio.gz; \
 	fi
+	@if [ -f "$(LINUX_515_IMAGE)" ]; then \
+	    gzip -9 -n -c $(LINUX_515_IMAGE) > $(LINUX_WASM_WEB)/Image-5.15.227.gz; \
+	    cp $(LINUX_515_DTB) $(LINUX_WASM_WEB)/vexpress-armjs-5.15.dtb; \
+	    cp $(LINUX_515_INITRAMFS) $(LINUX_WASM_WEB)/initramfs-5.15.227.cpio.gz; \
+	fi
 	@if [ -d "$(LINUX_WASM_SHARE)" ]; then \
 	    python3 scripts/pack-v9fs.py --dir "$(LINUX_WASM_SHARE)" \
 	        --out "$(LINUX_WASM_WEB)/v9fs.bin"; \
@@ -290,6 +329,9 @@ linux-wasm-check: linux-wasm
 
 linux-4.19-wasm-check: linux-wasm
 	$(NODE) scripts/linux-wasm-check.mjs --dir $(LINUX_WASM_WEB) --kernel 4.19
+
+linux-5.15-wasm-check: linux-wasm
+	$(NODE) scripts/linux-wasm-check.mjs --dir $(LINUX_WASM_WEB) --kernel 5.15
 
 linux-wasm-serve: linux-wasm
 	python3 -m http.server $${LINUX_WASM_PORT:-8080} --directory web

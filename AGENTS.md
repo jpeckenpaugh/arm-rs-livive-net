@@ -14,9 +14,9 @@ Upstream **arm-js** (a browser JavaScript ARMv7 emulator) plus local work:
 - a deterministic guest-time mode and a free-running SP804 clock,
 - UMPIRE JSONL/menu guest clients,
 - a Rust CPU core (`ldlt-arm-core`) that runs UMPIRE bare-metal and boots
-  Linux 3.10, 3.19, and 4.19, with a JS differential oracle,
+  Linux 3.10, 3.19, 4.19, and 5.15, with a JS differential oracle,
 - a wasm32 browser machine (`rust/arm-wasm`) that runs the real ARM UMPIRE ELF
-  on the Rust CPU, plus `rust/arm-linux-wasm` (Linux 3.19/4.19 + `lterm`
+  on the Rust CPU, plus `rust/arm-linux-wasm` (Linux 3.19/4.19/5.15 + `lterm`
   console), published at <https://arm-rs.livive.net/>,
 - a two-player referee (`rust/game-core`, `rust/referee-cli`) with UMPIRE 2P
   and Checkers 2P over TCP or a shared folder, plus an ARM appliance menu
@@ -68,12 +68,14 @@ make arm-core-diff
 # Full 15-payload gate (required on push in CI)
 make payload-gate
 
-# Rust loader + Linux 3.10/3.19/4.19 boot gates
+# Rust loader + Linux 3.10/3.19/4.19/5.15 boot gates
 make arm-run-check
 make linux-3.19-check
 make linux-4.19-check
+make linux-5.15-check
 make linux-wasm-check
 make linux-4.19-wasm-check
+make linux-5.15-wasm-check
 
 # Boot the stock Linux image on the Rust CPU (P0) and its scripted gate
 make rust-boot
@@ -153,11 +155,12 @@ cargo build --manifest-path rust/arm9p-wasm/Cargo.toml \
 - The JS core is not "unchanged": intentional patches are enumerated in
   `docs/fork-delta.md` and guarded by `make fork-delta`.
 - The stock 3.10 guest busybox `ash` has **no `$((...))` arithmetic**. Guest
-  scripts must use applets and `[ ]` numeric tests. The 3.19/4.19 guests use
-  BusyBox 1.38.0, which has POSIX `$((...))` and 133 applets.
-- 4.19's `v7_invalidate_l1()` uses `DCISW`, which `ldlt-arm-core` does not
-  decode; the 4.19 build no-ops that function until the core models it.
-  4.19 PAN/branch-hardening/strict-RWX/PSCI are disabled for the first boot.
+  scripts must use applets and `[ ]` numeric tests. The 3.19/4.19/5.15 guests
+  use BusyBox 1.38.0, which has POSIX `$((...))` and 133 applets.
+- 4.19 and 5.15 `v7_invalidate_l1()` use `DCISW`, which `ldlt-arm-core` does
+  not decode; their builds no-op that function until the core models it.
+  4.19/5.15 PAN/branch-hardening/strict-RWX/PSCI are disabled for the first
+  boot.
 - The browser terminal is compiled for 132×50. `Terminal::resize` builds a
   full-size scratch grid on the stack, so `.cargo/config.toml` gives wasm an
   8 MiB stack. The page's Size selector also sends `stty cols/rows`; Fit is a
@@ -173,9 +176,9 @@ cargo build --manifest-path rust/arm9p-wasm/Cargo.toml \
 - A bare `exit` is intercepted host-side and detaches cleanly; without that
   it would kill PID 1 (init is `sh`). Detach manually with `Ctrl-]`.
 - Browser save/restore depends on the removed Chrome File System API and is
-  still dead. The Rust 3.19/4.19 browser console serves a read-only packed
-  `web/linux/v9fs.bin` through `ArchiveFs`; the headless Node share remains
-  the writable path.
+  still dead. The Rust 3.19/4.19/5.15 browser console serves a read-only
+  packed `web/linux/v9fs.bin` through `ArchiveFs`; the headless Node share
+  remains the writable path.
 - `misc/simple-http-server.rb` has a pre-existing local change (port 8181).
   Do not revert it unless asked.
 - `js/virtio.js` intentionally contains the scatter/gather reply and used-ring
@@ -196,6 +199,7 @@ misc/rust9p.js           Node HostFs + Rust9p adapter for Virtio9P
 misc/rust9p-selftest.js  synthetic 9P client over the wasm engine
 misc/linux-3.19/         3.19.8 kernel/BusyBox/DTB/initramfs build + README
 misc/linux-4.19/         4.19.325 kernel/DTB build (reuses 3.19 rootfs)
+misc/linux-5.15/         5.15.227 kernel/DTB build (128 MiB, reuses 3.19 rootfs)
 misc/umpire-guest.c      freestanding ARM JSONL client (canonical events)
 misc/umpire-play.c       freestanding ARM menu client
 misc/game-app.c          freestanding ARM game-appliance menu
@@ -210,19 +214,19 @@ scripts/umpire_core_diff.py  bare-metal UMPIRE vs qemu-arm
 rust/arm9p-native/       std HostFs over a host directory (virtio-9p backing)
 rust/arm9p-wasm/         wasm C ABI shim + JS host imports
 rust/arm-wasm/           wasm32 machine: ldlt-arm-core + ELF loader + syscall shim
-rust/arm-linux-wasm/     wasm32 Linux 3.19/4.19 machine + lterm + ArchiveFs
+rust/arm-linux-wasm/     wasm32 Linux 3.19/4.19/5.15 machine + lterm + ArchiveFs
 rust/game-core/          no_std games + contract + two-player referee
 rust/referee-cli/        one authority, two clients (TCP / shared folder)
 rust/player-cli/         terminal client for the referee
 rust/game-guest/         no_std ARM appliance menu staticlib
 rust/arm-cli/            micro-program trace driver
-rust/arm-run/            ELF loader + bare-metal runner + Linux 3.10/3.19/4.19 --boot
+rust/arm-run/            ELF loader + bare-metal runner + Linux 3.10/3.19/4.19/5.15 --boot
 ../ldlt-gpu-device/      deterministic GLES device for syscall 400 (B28; standalone crate)
 scripts/gpu-check.py     scripted GPU appliance hash gate
 scripts/arm-gpu-frame-check.mjs  wasm GPU framebuffer + hash gate
 rust/umpire-guest/       no_std UMPIRE staticlib + C ABI shim
 eval.sh                  fast + boot eval runner
-web/linux/               /linux/ page: wasm console, 3.19/4.19 blobs, v9fs.bin
+web/linux/               /linux/ page: wasm console, 3.19/4.19/5.15 blobs, v9fs.bin
 eval/test_boot.py        unittest boot/eval suite
 eval/guest_eval.sh       guest-side checks (RESULT lines)
 eval/payloads/           static ARM corpus + Docker toolchain

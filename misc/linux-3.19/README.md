@@ -9,7 +9,7 @@
 - the 3.19 VExpress DT still fits the custom `misc/vexpress-armjs.dts` shape.
 
 4.19.325 is built by [`misc/linux-4.19/`](../linux-4.19/README.md) and reuses
-this BusyBox/9P rootfs. The browser console exposes both kernels.
+this BusyBox/9P rootfs. The browser console exposes 3.19, 4.19, and 5.15.
 
 The terminal result on the Rust CPU is:
 

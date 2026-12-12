@@ -62,13 +62,13 @@ click **Take control** to return to manual play.
 ## Linux console
 
 `/linux/` boots a real Linux + BusyBox 1.38.0 image on the same Rust A32 core
-compiled to wasm32. The header selector chooses **3.19.8** (default) or
-**4.19.325**; the page switches the asset set and initramfs load address
-(`0x00800000` vs `0x01000000`). `rust/arm-linux-wasm` links the machine and
-the Lodolite terminal (`lterm`) into one module; the page only schedules
-`linux_run` slices, maps keys, and blits the framebuffer. Kernels are served
-gzipped (`Image-3.19.8.gz`, `Image-4.19.325.gz`) and decompressed with
-`DecompressionStream`.
+compiled to wasm32. The header selector chooses **3.19.8** (default),
+**4.19.325**, or **5.15.227**; the page switches the asset set and initramfs
+load address (`0x00800000` vs `0x01000000`). `rust/arm-linux-wasm` links the
+machine and the Lodolite terminal (`lterm`) into one module; the page only
+schedules `linux_run` slices, maps keys, and blits the framebuffer. Kernels are
+served gzipped (`Image-3.19.8.gz`, `Image-4.19.325.gz`,
+`Image-5.15.227.gz`) and decompressed with `DecompressionStream`.
 
 The **Size** selector offers 80×24 (default), 100×30, 132×43, and the portrait
 60×40 and 80×50. It resizes the `lterm` grid and sends `stty cols/rows` so the
@@ -91,9 +91,10 @@ Rebuild and check it with:
 make linux-wasm
 make linux-wasm-check
 make linux-4.19-wasm-check
+make linux-5.15-wasm-check
 ```
 
-Both kernels' Images/DTBs/initramfs and `v9fs.bin` are committed under
+All three kernels' Images/DTBs/initramfs and `v9fs.bin` are committed under
 `web/linux/` for the Pages deploy. The app bar's terminal icon links here from
 the root appliance.
 

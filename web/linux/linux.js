@@ -1,6 +1,6 @@
-// Linux (3.19.8 or 4.19.325) on the Rust A32 core, compiled to wasm32.
+// Linux (3.19.8, 4.19.325, or 5.15.227) on the Rust A32 core, compiled to wasm32.
 //
-// The wasm module owns the whole machine (64 MiB RAM, PL011, SP804, GIC) and
+// The wasm module owns the whole machine (128 MiB machine, PL011, SP804, GIC) and
 // the Lodolite terminal. This file only:
 //   1. selects a kernel asset set from ?kernel= and the header selector,
 //   2. copies the three boot blobs into the module's staging buffer,
@@ -21,6 +21,13 @@ const KERNELS = {
     image: "Image-4.19.325.gz",
     dtb: "vexpress-armjs-4.19.dtb",
     initramfs: "initramfs-4.19.325.cpio.gz",
+    initramfsBase: 0x01000000,
+  },
+  "5.15": {
+    label: "5.15.227",
+    image: "Image-5.15.227.gz",
+    dtb: "vexpress-armjs-5.15.dtb",
+    initramfs: "initramfs-5.15.227.cpio.gz",
     initramfsBase: 0x01000000,
   },
 };
@@ -290,7 +297,7 @@ async function boot() {
   mem = wasm.memory;
   if (!mem) throw new Error("wasm module did not export memory");
 
-  // The 3.19 initramfs sits at 8 MiB; 4.19 needs 16 MiB for a larger Image.
+  // The 3.19 initramfs sits at 8 MiB; 4.19 and 5.15 need 16 MiB for a larger Image.
   // Tell the module before any blob is loaded.
   if (typeof wasm.linux_set_initramfs_base === "function") {
     const rc = wasm.linux_set_initramfs_base(KERNEL.initramfsBase);

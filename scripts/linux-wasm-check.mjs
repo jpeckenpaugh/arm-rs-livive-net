@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 // Headless gate for the wasm32 Linux boot: load the selected kernel's blobs
-// (--kernel 3.19|4.19), drive the machine until the BusyBox prompt, then run a
+// (--kernel 3.19|4.19|5.15), drive the machine until the BusyBox prompt, then run a
 // couple of commands. If DIR/v9fs.bin exists it is loaded as the read-only
 // /v9fs share; otherwise the built-in DemoFs (README + hello.txt) is used.
 //
-//   node scripts/linux-wasm-check.mjs [--dir DIR] [--kernel 3.19|4.19]
+//   node scripts/linux-wasm-check.mjs [--dir DIR] [--kernel 3.19|4.19|5.15]
 //
 // Exits 0 only if the guest reaches `~ #` and answers `busybox` and shell
 // arithmetic correctly.
@@ -18,7 +18,7 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const DEFAULTS = {
   dir: resolve(ROOT, "web/linux"),
   kernel: "3.19",
-  chunks: 240,
+  chunks: 900,
   chunk: 500_000,
 };
 
@@ -43,6 +43,15 @@ const KERNELS = {
       { file: "initramfs-4.19.325.cpio.gz", kind: 2, label: "initramfs" },
     ],
   },
+  "5.15": {
+    label: "5.15.227",
+    base: "0x01000000",
+    assets: [
+      { file: "vexpress-armjs-5.15.dtb", kind: 0, label: "dtb" },
+      { file: "Image-5.15.227.gz", kind: 1, label: "kernel", gunzip: true },
+      { file: "initramfs-5.15.227.cpio.gz", kind: 2, label: "initramfs" },
+    ],
+  },
 };
 
 function parseArgs(argv) {
@@ -63,7 +72,7 @@ function parseArgs(argv) {
         break;
       case "-h":
       case "--help":
-        console.log("usage: node scripts/linux-wasm-check.mjs [--dir DIR] [--kernel 3.19|4.19]");
+        console.log("usage: node scripts/linux-wasm-check.mjs [--dir DIR] [--kernel 3.19|4.19|5.15]");
         process.exit(0);
         break;
       default:
@@ -72,7 +81,7 @@ function parseArgs(argv) {
     }
   }
   if (!KERNELS[opts.kernel]) {
-    console.error(`unknown kernel: ${opts.kernel} (expected 3.19 or 4.19)`);
+    console.error(`unknown kernel: ${opts.kernel} (expected 3.19, 4.19, or 5.15)`);
     process.exit(2);
   }
   return opts;

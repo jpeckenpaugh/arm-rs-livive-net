@@ -53,6 +53,7 @@ jobs:
         run: |
           node scripts/linux-wasm-check.mjs --dir web/linux --kernel 3.19
           node scripts/linux-wasm-check.mjs --dir web/linux --kernel 4.19
+          node scripts/linux-wasm-check.mjs --dir web/linux --kernel 5.15
 
       - name: Configure Pages
         uses: actions/configure-pages@v5

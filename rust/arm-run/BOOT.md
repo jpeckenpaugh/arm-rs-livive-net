@@ -1,6 +1,6 @@
-# `arm-run --boot` — Linux 3.10/3.19/4.19 boot
+# `arm-run --boot` — Linux 3.10/3.19/4.19/5.15 boot
 
-Boots Linux 3.10, 3.19, or 4.19 on the pure-Rust CPU/device stack:
+Boots Linux 3.10, 3.19, 4.19, or 5.15 on the pure-Rust CPU/device stack:
 
 ```sh
 cargo build --release --manifest-path rust/arm-run/Cargo.toml
@@ -26,7 +26,8 @@ the host stdin; guest UART0 output is written to stdout.
 
 ## What it does
 
-1. Loads the blobs into `arm_devs::Machine` (64 MiB RAM):
+1. Loads the blobs into `arm_devs::Machine` (128 MiB machine; the 3.10/3.19/
+   4.19 DTBs declare 64 MiB, 5.15 declares 128 MiB):
 
    | blob | address |
    |---|---|
@@ -36,7 +37,8 @@ the host stdin; guest UART0 output is written to stdout.
 
    The 3.19 image uses the same addresses; its initramfs is gzip and its DTB
    declares 64 MiB of RAM. 4.19 uses the same DTB/Image bases but loads its
-   initramfs at `0x0100_0000` (`--initramfs-base 0x01000000`).
+   initramfs at `0x0100_0000` (`--initramfs-base 0x01000000`); 5.15 uses the
+   same 16 MiB base with a 128 MiB guest.
 
 2. Resets the core the way `js/vexpress.js` does: `r0=0`, `r1=2272`
    (vexpress machine id), `r2=0x0000_0100` (DTB), `pc=0x0000_8000`, SVC mode,
@@ -91,6 +93,10 @@ arm-run: guest shell reached (continuing; Ctrl-] to detach)
   path (92.8M steps, 7.82 MB Image, initramfs at 16 MiB). The 4.19 build reuses
   the 3.19 BusyBox rootfs and no-ops `v7_invalidate_l1` until the core models
   `DCISW`.
+- `make linux-5.15-build` + `make linux-5.15-check` boot 5.15.227 with 128 MiB
+  and a 9.62 MB Image at 16 MiB initrd (317.5M native steps). It reuses the
+  same rootfs and DCISW workaround, with `WERROR=n` and the 5.15 first-boot
+  security options off.
 - a CP14 debug access is a zero-valued dummy unit; non-CP15 coprocessors are
   vectored to the guest UND handler (NWFPE)
 - the 3.19 init runs `stty -echo` because the native terminal owns echo; the

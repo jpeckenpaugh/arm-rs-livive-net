@@ -50,12 +50,12 @@ use demo_fs::DemoFs;
 const ABI_VERSION: u32 = 1;
 
 /// Guest RAM: matches the 64 MiB DTB and `arm-run`.
-const RAM_SIZE: usize = 64 * 1024 * 1024;
+const RAM_SIZE: usize = 128 * 1024 * 1024;
 /// Backing arena for the machine's 64 MiB RAM vector, device queues, and the
 /// read-only demo 9P share.
-const ARENA_SIZE: usize = 80 * 1024 * 1024;
+const ARENA_SIZE: usize = 192 * 1024 * 1024;
 /// One boot blob at a time (the 3.19 Image is ~6.3 MiB, 4.19 needs headroom).
-const ASSET_CAP: usize = 16 * 1024 * 1024;
+const ASSET_CAP: usize = 24 * 1024 * 1024;
 /// Shared staging for keyboard input and screen text.
 const SCRATCH_CAP: usize = 64 * 1024;
 /// Maximum `v9fs.bin` archive size.  The packed share is fetched by JS and
