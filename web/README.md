@@ -70,6 +70,13 @@ the Lodolite terminal (`lterm`) into one module; the page only schedules
 gzipped (`Image-3.19.8.gz`, `Image-4.19.325.gz`) and decompressed with
 `DecompressionStream`.
 
+The **Size** selector offers 80×24 (default), 100×30, 132×43, and the portrait
+60×40 and 80×50. It resizes the `lterm` grid and sends `stty cols/rows` so the
+guest tty matches. **Fit** scales the canvas to the available viewport while
+keeping the intrinsic framebuffer resolution. The wasm terminal is compiled
+for 132×50; `.cargo/config.toml` gives the wasm machine an 8 MiB stack for the
+resize scratch grid.
+
 To make the browser `/v9fs` show the host `share/` directory, `make
 linux-wasm` packs it into `web/linux/v9fs.bin`. `linux.js` fetches that bundle
 and copies it into the module's `ArchiveFs` before boot. Without it, the page

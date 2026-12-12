@@ -26,6 +26,7 @@ and constraints, then use this index.
 | [`results/2026-12-12-linux-3.19-toolbox.md`](results/2026-12-12-linux-3.19-toolbox.md) | 3.19 guest: 64 MiB RAM + console/network BusyBox toolbox |
 | [`results/2026-12-12-linux-3.19-wasm-share.md`](results/2026-12-12-linux-3.19-wasm-share.md) | Browser console packs the host `share/` into `/v9fs` |
 | [`results/2026-12-12-linux-4.19.md`](results/2026-12-12-linux-4.19.md) | Linux 4.19.325 native + wasm; dual-kernel selector |
+| [`results/2026-12-12-linux-console-sizes.md`](results/2026-12-12-linux-console-sizes.md) | Resizable/portrait browser console + Fit |
 | [`results/2026-12-08-world-maker-triage.md`](results/2026-12-08-world-maker-triage.md) | World Maker intake: scope, data packs, and first-release plan |
 | [`results/2026-12-08-world-maker.md`](results/2026-12-08-world-maker.md) | Lokarta: World Maker port record and verification |
 | [`sprints/2026-12-08-rust-linux-boot-sow.md`](sprints/2026-12-08-rust-linux-boot-sow.md) | Execution-ready SOW: B17b–B20 boot Linux on the Rust core |

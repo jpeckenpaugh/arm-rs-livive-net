@@ -158,6 +158,10 @@ cargo build --manifest-path rust/arm9p-wasm/Cargo.toml \
 - 4.19's `v7_invalidate_l1()` uses `DCISW`, which `ldlt-arm-core` does not
   decode; the 4.19 build no-ops that function until the core models it.
   4.19 PAN/branch-hardening/strict-RWX/PSCI are disabled for the first boot.
+- The browser terminal is compiled for 132×50. `Terminal::resize` builds a
+  full-size scratch grid on the stack, so `.cargo/config.toml` gives wasm an
+  8 MiB stack. The page's Size selector also sends `stty cols/rows`; Fit is a
+  CSS scale of the canvas.
 - B05/`sleep` is resolved (FPA/NWFPE plus `LDRT` writeback). `sleep 1` returns
   and is in the guest eval. The SP804 now has a free-running clock and a
   deterministic mode; see `docs/known-issues.md` and

@@ -5,7 +5,8 @@
 //   1. selects a kernel asset set from ?kernel= and the header selector,
 //   2. copies the three boot blobs into the module's staging buffer,
 //   3. schedules bounded `linux_run` slices,
-//   4. maps browser keys to bytes and blits the framebuffer.
+//   4. maps browser keys to bytes and blits the framebuffer,
+//   5. resizes the terminal grid (with guest stty sync) and fits the canvas.
 
 const KERNELS = {
   "3.19": {
@@ -36,6 +37,43 @@ const ASSETS = [
   { file: KERNEL.initramfs, kind: 2, label: "initramfs" },
 ];
 
+// Terminal viewport choices. The wasm terminal is compiled for 132x50 max.
+const SIZES = {
+  "80x24": { cols: 80, rows: 24, label: "80×24" },
+  "100x30": { cols: 100, rows: 30, label: "100×30" },
+  "132x43": { cols: 132, rows: 43, label: "132×43" },
+  "60x40": { cols: 60, rows: 40, label: "60×40 portrait" },
+  "80x50": { cols: 80, rows: 50, label: "80×50 portrait" },
+};
+const DEFAULT_SIZE = "80x24";
+
+function stored(key, fallback) {
+  try {
+    const value = localStorage.getItem(key);
+    return value === null ? fallback : value;
+  } catch {
+    return fallback;
+  }
+}
+
+function store(key, value) {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // Private mode / storage disabled: the view still works for this session.
+  }
+}
+
+const query = new URLSearchParams(location.search);
+const requestedSize = query.get("size");
+const savedSize = stored("armrs-linux-size", DEFAULT_SIZE);
+let sizeKey = SIZES[requestedSize]
+  ? requestedSize
+  : SIZES[savedSize]
+    ? savedSize
+    : DEFAULT_SIZE;
+let fit = query.get("fit") === "1" || (query.get("fit") === null && stored("armrs-linux-fit", "0") === "1");
+
 const STATUS_BUDGET = 0;
 const STATUS_FAULT = 3;
 
@@ -48,6 +86,9 @@ const hintEl = document.getElementById("hint");
 const reloadButton = document.getElementById("reload");
 const kernelSelect = document.getElementById("kernel");
 const versionEl = document.getElementById("version");
+const stage = document.getElementById("stage");
+const sizeSelect = document.getElementById("size");
+const fitToggle = document.getElementById("fit");
 
 // Reflect the selected kernel in the title, heading, and selector.
 document.title = `Linux ${KERNEL.label} on arm-rs (wasm32)`;
@@ -62,6 +103,31 @@ if (kernelSelect) {
     location.assign(url);
   });
 }
+
+if (sizeSelect) {
+  sizeSelect.value = sizeKey;
+  sizeSelect.addEventListener("change", () => {
+    const key = SIZES[sizeSelect.value] ? sizeSelect.value : DEFAULT_SIZE;
+    sizeKey = key;
+    setTerminalSize(key);
+    store("armrs-linux-size", key);
+    updateQuery();
+    canvas.focus();
+  });
+}
+
+if (fitToggle) {
+  fitToggle.checked = fit;
+  fitToggle.addEventListener("change", () => {
+    fit = fitToggle.checked;
+    store("armrs-linux-fit", fit ? "1" : "0");
+    updateQuery();
+    applyFit();
+    canvas.focus();
+  });
+}
+
+window.addEventListener("resize", () => applyFit());
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder("utf-8", { fatal: false });
@@ -100,6 +166,60 @@ canvas.addEventListener("blur", () => {
   hintEl.classList.remove("hidden");
 });
 canvas.addEventListener("pointerdown", () => canvas.focus());
+
+function updateQuery() {
+  const url = new URL(location.href);
+  if (sizeKey === DEFAULT_SIZE) url.searchParams.delete("size");
+  else url.searchParams.set("size", sizeKey);
+  if (fit) url.searchParams.set("fit", "1");
+  else url.searchParams.delete("fit");
+  history.replaceState(null, "", url);
+}
+
+function applyFit() {
+  if (!wasm || !fbW || !fbH) return;
+  if (!fit) {
+    canvas.style.width = "";
+    canvas.style.height = "";
+    stage.style.width = "";
+    return;
+  }
+  const top = stage.getBoundingClientRect().top;
+  const maxW = Math.max(200, Math.min(window.innerWidth - 32, 1040));
+  const maxH = Math.max(120, window.innerHeight - top - 32);
+  const scale = Math.max(0.05, Math.min(maxW / fbW, maxH / fbH));
+  const width = Math.max(1, Math.floor(fbW * scale));
+  const height = Math.max(1, Math.floor(fbH * scale));
+  canvas.style.width = `${width}px`;
+  canvas.style.height = `${height}px`;
+  stage.style.width = `${width}px`;
+}
+
+function syncCanvas() {
+  fbW = wasm.term_fb_width();
+  fbH = wasm.term_fb_height();
+  canvas.width = fbW;
+  canvas.height = fbH;
+  image = ctx.createImageData(fbW, fbH);
+  ctx.fillStyle = "#101216";
+  ctx.fillRect(0, 0, fbW, fbH);
+  applyFit();
+  if (running) blit();
+}
+
+function setTerminalSize(key, { announce = true, boot = false } = {}) {
+  if (!wasm) return;
+  const spec = SIZES[key] || SIZES[DEFAULT_SIZE];
+  if (typeof wasm.term_resize === "function") {
+    wasm.term_resize(spec.cols, spec.rows);
+  }
+  syncCanvas();
+  const cols = fbW / 12;
+  const rows = fbH / 20;
+  if (running && announce && !(boot && cols === 80 && rows === 24)) {
+    send(encoder.encode(`stty cols ${cols} rows ${rows}\r`));
+  }
+}
 
 async function fetchBytes(url, label, onProgress) {
   const response = await fetch(url);
@@ -164,7 +284,7 @@ function bytesView(ptr, len) {
 
 async function boot() {
   setStatus("loading machine…");
-  const wasmBytes = await fetchBytes("./linux-machine.wasm", "wasm");
+  const wasmBytes = await fetchBytes("./linux-machine.wasm?v=20261213a", "wasm");
   const { instance } = await WebAssembly.instantiate(wasmBytes, {});
   wasm = instance.exports;
   mem = wasm.memory;
@@ -226,16 +346,9 @@ async function boot() {
   const rc = wasm.linux_boot();
   if (rc !== 0) throw new Error(`linux_boot returned ${rc}`);
 
-  fbW = wasm.term_fb_width();
-  fbH = wasm.term_fb_height();
-  canvas.width = fbW;
-  canvas.height = fbH;
-  image = ctx.createImageData(fbW, fbH);
-  ctx.fillStyle = "#101216";
-  ctx.fillRect(0, 0, fbW, fbH);
-
   canvas.focus();
   running = true;
+  setTerminalSize(sizeKey, { announce: true, boot: true });
   lastOutputAt = lastInputAt = performance.now();
   lastOutputSeq = 0;
   setStatus(`booting Linux ${KERNEL.label}…`);

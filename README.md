@@ -39,7 +39,9 @@ appliance on the Rust CPU and play UMPIRE, Chess, Minesweeper, and six more.
 - **Linux in the browser.** `/linux/` boots 3.19.8 or 4.19.325 on the same A32
   core compiled to wasm32, attaches the `lterm` VT100 console to `ttyAMA0`,
   and exposes a read-only `ArchiveFs` at `/v9fs` (packed from `share/`, with a
-  two-file `DemoFs` fallback). A header selector switches kernels.
+  two-file `DemoFs` fallback). Header selectors switch kernels and terminal
+  sizes (80×24, 100×30, 132×43, and portrait 60×40/80×50); **Fit** scales the
+  canvas to the viewport.
 - **Nine-game appliance.** A freestanding ARM menu serves UMPIRE, Checkers,
   Theseus, Lokarta, Chess, Minesweeper, Colour Cube, Byte-Y-Mice, and Lokarta:
   World Maker, with 1P autopilot and 2P TCP or shared-folder referees.

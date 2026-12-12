@@ -129,10 +129,14 @@ site is deployed from `web/` to <https://arm-rs.livive.net/> by
 machine and `lterm`, compiled into one wasm32 module. It boots 3.19.8 or
 4.19.325 with 64 MiB RAM, streams `ttyAMA0` into the terminal, and serves
 `/v9fs` from a packed `ArchiveFs` (`web/linux/v9fs.bin`) or the built-in
-`DemoFs`. The page's header selector picks the kernel and the initramfs load
-address (`0x00800000` vs `0x01000000`). `web/linux/` is the `/linux/` page;
-`make linux-wasm` stages both kernels and `make linux-wasm-check` /
-`make linux-4.19-wasm-check` boot them headlessly.
+`DemoFs`. The page's header selectors pick the kernel and the initramfs load
+address (`0x00800000` vs `0x01000000`), plus the terminal viewport (80×24,
+100×30, 132×43, portrait 60×40/80×50). `term_resize` changes the `lterm` grid
+and the page sends `stty cols/rows` so the guest tty matches; **Fit** scales
+the canvas to the viewport. The wasm terminal is compiled for 132×50 and
+`.cargo/config.toml` gives wasm an 8 MiB stack for the resize scratch grid.
+`web/linux/` is the `/linux/` page; `make linux-wasm` stages both kernels and
+`make linux-wasm-check` / `make linux-4.19-wasm-check` boot them headlessly.
 
 ## Virtio detail that matters
 

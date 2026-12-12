@@ -63,8 +63,8 @@ const SCRATCH_CAP: usize = 64 * 1024;
 /// the host share grows past it.
 const SHARE_CAP: usize = 48 * 1024 * 1024;
 
-const COLS: usize = 80;
-const ROWS: usize = 24;
+const COLS: usize = 132;
+const ROWS: usize = 50;
 const SCROLLBACK: usize = 256;
 const SCALE: usize = 2;
 const FB_W: usize = COLS * 6 * SCALE;
@@ -318,7 +318,10 @@ pub extern "C" fn linux_boot() -> i32 {
     }
 
     unsafe {
-        *term() = Terminal::new();
+        // Reuse the statically initialised terminal (a 132x50 `Terminal`
+        // temporary is large enough to stress the wasm stack). The page
+        // reloads for a kernel switch, so the static grid starts blank.
+        term().resize(80, 24);
         TOTAL_STEPS = 0;
         FAULT = 0;
         BOOTED = true;
@@ -630,6 +633,15 @@ pub extern "C" fn term_take_bel() -> u32 {
     } else {
         0
     }
+}
+
+/// Resize the terminal viewport (clamped to 132x50). Returns the applied
+/// size packed as `(cols << 16) | rows`.
+#[no_mangle]
+pub extern "C" fn term_resize(cols: u32, rows: u32) -> u32 {
+    let t = term();
+    t.resize(cols as usize, rows as usize);
+    ((t.cols() as u32) << 16) | (t.rows() as u32)
 }
 
 #[no_mangle]

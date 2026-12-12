@@ -53,11 +53,13 @@ clocksource.
 | **Linux 3.19.8 boots on the Rust CPU** | `make linux-3.19-build` then `make linux-3.19-check`; pinned Debian stretch/GCC 6.3 kernel, musl-static BusyBox 1.38.0 (133 applets incl. `vi`, `less`, `clear`, `top`, `sed`, `awk`, `wget`, `nc`), 64 MiB RAM, gzip initramfs, `/v9fs` share, shell + marker |
 | **Linux 4.19.325 boots on the Rust CPU** | `make linux-4.19-build` then `make linux-4.19-check`; same 64 MiB guest/rootfs, 7.82 MB Image at `0x8000`, initramfs at 16 MiB, `/v9fs`, 92.8M native steps |
 | **Linux 4.19.325 in the browser** | `/linux/?kernel=4.19` or the header selector; `make linux-4.19-wasm-check` → 94.0M steps, BusyBox/math/9P |
+| **Resizable browser console** | `/linux/` Size selector (80×24, 100×30, 132×43, portrait 60×40/80×50) + `stty` sync + Fit scaling; see `results/2026-12-12-linux-console-sizes.md` |
 | **Rust virtio-9p + `/v9fs`** | `make rust-9p-check` mounts a host share, reads a host file, writes from the guest, and verifies host sync |
 | **Full guest suite on the Rust appliance** | `make rust-eval` → **46/46** `RESULT ... PASS`, `/v9fs` host sync ok (~3 s) |
 
 Latest durable snapshots:
 
+- [`results/2026-12-12-linux-console-sizes.md`](results/2026-12-12-linux-console-sizes.md) — resizable/portrait console + Fit
 - [`results/2026-12-12-linux-4.19.md`](results/2026-12-12-linux-4.19.md) — Linux 4.19.325 native + wasm, dual-kernel selector
 - [`results/2026-12-12-linux-3.19-wasm.md`](results/2026-12-12-linux-3.19-wasm.md) — initial browser boot (superseded by `-toolbox` and `-wasm-share`)
 - [`results/2026-12-12-linux-3.19-wasm-share.md`](results/2026-12-12-linux-3.19-wasm-share.md) — browser console packs host `share/` into `/v9fs`
