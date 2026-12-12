@@ -291,7 +291,7 @@ function bytesView(ptr, len) {
 
 async function boot() {
   setStatus("loading machine…");
-  const wasmBytes = await fetchBytes("./linux-machine.wasm?v=20261213a", "wasm");
+  const wasmBytes = await fetchBytes("./linux-machine.wasm?v=20261213b", "wasm");
   const { instance } = await WebAssembly.instantiate(wasmBytes, {});
   wasm = instance.exports;
   mem = wasm.memory;
