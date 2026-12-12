@@ -12,6 +12,9 @@
 //! linux_load_atags(kind, len)           image/initramfs only (no DTB)
 //! linux_set_initramfs_base(addr)        initramfs load address
 //!                                       (default 8 MiB; 4.19/2.6 use 16 MiB)
+//! linux_set_ram_mb(mb)                  2.6 ATAGS memory size (32..128 MiB)
+//! linux_set_time_scale(ns)              guest time per retired instruction
+//!                                       (100..1000 ns; default 1000)
 //! linux_boot()                          apply the ARM Linux boot protocol
 //! linux_boot_atags()                    pre-2.6 style ATAGS boot (no DTB)
 //! linux_run(max_steps) -> status        0 budget, 3 fault
@@ -78,14 +81,16 @@ const IMAGE_BASE: u32 = 0x0000_8000;
 /// parameter block address.  `PLAT_PHYS_OFFSET` is patched to 0, so this is
 /// `0x100` exactly as in `arm-run`.
 const ATAGS_BASE: u32 = 0x0000_0100;
-const ATAGS_CMDLINE: &[u8] = b"console=ttyAMA0 mem=128M rdinit=/init";
+const ATAGS_RAM_DEFAULT: u32 = 128;
 /// Default initramfs load address for the 3.19 kernel. The JS can move it with
 /// `linux_set_initramfs_base` (4.19 uses 0x0100_0000).
 const INITRAMFS_BASE_DEFAULT: u32 = 0x0080_0000;
 const MACHINE_ID: u32 = 2272;
 const DTB_MAGIC: u32 = 0xd00d_feed;
 
-const NS_PER_INSTRUCTION: u64 = 1000;
+const NS_PER_INSTRUCTION_DEFAULT: u32 = 1000;
+static NS_PER_INSTRUCTION: AtomicU32 = AtomicU32::new(NS_PER_INSTRUCTION_DEFAULT);
+static RAM_MB: AtomicU32 = AtomicU32::new(ATAGS_RAM_DEFAULT);
 const POLL_STRIDE: u64 = 64;
 const UNDEFINED_REPEAT_LIMIT: u32 = 4096;
 
@@ -331,6 +336,31 @@ pub extern "C" fn linux_load_atags(kind: u32, len: u32) -> i32 {
     }
 }
 
+/// Select the guest-visible RAM size for an ATAGS boot.  The machine always
+/// has 128 MiB; this sets ATAG_MEM and the `mem=` command line.  Device-tree
+/// kernels get the same value by patching their DTB `mem=` field in JS.
+/// Returns 0, or -1 if `mb` is outside 32..=128.
+#[no_mangle]
+pub extern "C" fn linux_set_ram_mb(mb: u32) -> i32 {
+    if !(32..=128).contains(&mb) || mb & 3 != 0 {
+        return -1;
+    }
+    RAM_MB.store(mb, Ordering::Relaxed);
+    0
+}
+
+/// Set how much guest time passes per retired instruction.  The default 1000 ns
+/// is a 1 MHz guest instruction rate; 100/200/500 ns are 10/5/2 MHz.  This is
+/// an emulated clock, not a CPU hardware frequency.
+#[no_mangle]
+pub extern "C" fn linux_set_time_scale(ns: u32) -> i32 {
+    if !(100..=NS_PER_INSTRUCTION_DEFAULT).contains(&ns) {
+        return -1;
+    }
+    NS_PER_INSTRUCTION.store(ns, Ordering::Relaxed);
+    0
+}
+
 /// Apply the ARM Linux boot protocol and reset the CPU.
 #[no_mangle]
 pub extern "C" fn linux_boot() -> i32 {
@@ -348,11 +378,14 @@ pub extern "C" fn linux_boot() -> i32 {
 #[no_mangle]
 pub extern "C" fn linux_boot_atags() -> i32 {
     let mut blob = [0u8; 256];
+    let ram_mb = RAM_MB.load(Ordering::Relaxed);
+    let mut cmdline = [0u8; 64];
+    let cmdline_len = atags_cmdline(ram_mb, &mut cmdline);
     let len = build_atags(
-        RAM_SIZE as u32,
+        ram_mb * 1024 * 1024,
         INITRAMFS_BASE.load(Ordering::Relaxed),
         INITRAMFS_LEN.load(Ordering::Relaxed),
-        ATAGS_CMDLINE,
+        &cmdline[..cmdline_len],
         &mut blob,
     );
     if machine().load(ATAGS_BASE, &blob[..len]).is_err() {
@@ -411,6 +444,20 @@ fn push_word(out: &mut [u8], pos: &mut usize, word: u32) {
 fn push_header(out: &mut [u8], pos: &mut usize, size: u32, tag: u32) {
     push_word(out, pos, size);
     push_word(out, pos, tag);
+}
+
+/// Write `console=ttyAMA0 mem=NNNM rdinit=/init` with a three-digit MiB value.
+fn atags_cmdline(ram_mb: u32, out: &mut [u8]) -> usize {
+    let prefix = b"console=ttyAMA0 mem=";
+    let suffix = b"M rdinit=/init";
+    out[..prefix.len()].copy_from_slice(prefix);
+    let mut pos = prefix.len();
+    out[pos] = b'0' + ((ram_mb / 100) % 10) as u8;
+    out[pos + 1] = b'0' + ((ram_mb / 10) % 10) as u8;
+    out[pos + 2] = b'0' + (ram_mb % 10) as u8;
+    pos += 3;
+    out[pos..pos + suffix.len()].copy_from_slice(suffix);
+    pos + suffix.len()
 }
 
 /// Build the minimal ATAG list.  Returns the byte length written to `out`.
@@ -546,7 +593,8 @@ pub extern "C" fn linux_run(max_steps: u32) -> i32 {
 
     while steps < max_steps {
         if total % POLL_STRIDE == 0 {
-            machine.poll(total.wrapping_mul(NS_PER_INSTRUCTION));
+            let ns = u64::from(NS_PER_INSTRUCTION.load(Ordering::Relaxed));
+            machine.poll(total.wrapping_mul(ns));
             if !cpu.cpsr.i && machine.irq_pending() {
                 cpu.take_irq();
             }

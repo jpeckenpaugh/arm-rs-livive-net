@@ -21,7 +21,7 @@
 	#size-cells = <1>;
 
 	chosen {
-		bootargs = "rw root=/dev/ram0 console=ttyAMA0 earlyprintk nokaslr";
+		bootargs = "rw root=/dev/ram0 console=ttyAMA0 earlyprintk nokaslr mem=064M";
 		stdout-path = &v2m_serial0;
 		linux,initrd-start = <@INITRD_START@>;
 		linux,initrd-end = <@INITRD_END@>;

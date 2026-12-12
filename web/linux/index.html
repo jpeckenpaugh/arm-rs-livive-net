@@ -200,6 +200,24 @@
           <option value="80x50">80×50 portrait</option>
         </select>
       </label>
+      <label class="control">RAM
+        <select id="ram" aria-label="Guest RAM size"></select>
+      </label>
+      <label class="control">Speed
+        <select id="speed" aria-label="Emulation speed">
+          <option value="responsive">Responsive</option>
+          <option value="balanced">Balanced</option>
+          <option value="turbo">Turbo</option>
+        </select>
+      </label>
+      <label class="control" title="Emulated guest clock; not host CPU frequency">Clock
+        <select id="clock" aria-label="Guest clock">
+          <option value="1">1 MHz</option>
+          <option value="2">2 MHz</option>
+          <option value="5">5 MHz</option>
+          <option value="10">10 MHz</option>
+        </select>
+      </label>
       <label class="control fit"><input type="checkbox" id="fit" /> Fit</label>
       <button id="keys" type="button" aria-pressed="false" aria-controls="keybar">Keys</button>
       <button id="reload" type="button">Reboot</button>
@@ -244,6 +262,6 @@
       <span id="perf"></span>
     </footer>
 
-    <script type="module" src="./linux.js?v=20261213h"></script>
+    <script type="module" src="./linux.js?v=20261213i"></script>
   </body>
 </html>

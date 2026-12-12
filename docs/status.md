@@ -60,6 +60,7 @@ clocksource.
 | **Linux 2.6.39.4 boots on the Rust CPU** | `make linux-2.6-build` then `make linux-2.6-check`; pre-DT ATAGS boot, 128 MiB, shared BusyBox 1.38.0 (musl EABI, 133 applets), 38.0M native steps, `/v9fs` via backported virtio-mmio |
 | **Linux 2.6.39.4 in the browser** | `/linux/?kernel=2.6`; `make linux-2.6-wasm-check` → 40.0M steps, BusyBox 1.38.0/math/133 applets, 9P `/v9fs`, no DTB |
 | **Resizable browser console** | `/linux/` Size selector (80×24, 100×30, 132×43, portrait 60×40/80×50) + `stty` sync + Fit scaling; see `results/2026-12-12-linux-console-sizes.md` |
+| **Machine knobs** | `/linux/` guest RAM (2.6 32/64/128 MiB; 3.19–6.19 64/128 MiB), Speed (Responsive/Balanced/Turbo), and Clock (1/2/5/10 MHz emulated); see `results/2026-12-12-linux-machine-knobs.md` |
 | **Mobile console input** | tap-to-focus hidden native input + compact key bar (`Esc`/`Tab`/sticky Ctrl/Alt/arrows/Ctrl-C/D/Z/Paste); headless touch checks 24/24 + 6/6 |
 | **Rust virtio-9p + `/v9fs`** | `make rust-9p-check` mounts a host share, reads a host file, writes from the guest, and verifies host sync |
 | **Full guest suite on the Rust appliance** | `make rust-eval` → **46/46** `RESULT ... PASS`, `/v9fs` host sync ok (~3 s) |
@@ -68,6 +69,7 @@ Latest durable snapshots:
 
 - [`results/2026-12-12-linux-6.19.md`](results/2026-12-12-linux-6.19.md) — Linux 6.19.14 native + wasm, 128 MiB
 - [`results/2026-12-12-linux-2.6.md`](results/2026-12-12-linux-2.6.md) — Linux 2.6.39.4 native + wasm via ATAGS
+- [`results/2026-12-12-linux-machine-knobs.md`](results/2026-12-12-linux-machine-knobs.md) — RAM tiers, speed, and guest clock
 - [`results/2026-12-12-linux-mobile-input.md`](results/2026-12-12-linux-mobile-input.md) — touch keyboard + terminal key bar
 - [`results/2026-12-12-linux-5.15.md`](results/2026-12-12-linux-5.15.md) — Linux 5.15.227 native + wasm, 128 MiB
 - [`results/2026-12-12-linux-console-sizes.md`](results/2026-12-12-linux-console-sizes.md) — resizable/portrait console + Fit

@@ -21,7 +21,7 @@ downloads `linux-5.15.227.tar.xz` (SHA-256 pinned in
 
 ```text
 build/linux-5.15/Image-5.15.227               9,618,804 bytes
-build/linux-5.15/vexpress-armjs-5.15.dtb          3,321 bytes
+build/linux-5.15/vexpress-armjs-5.15.dtb          3,275 bytes
 build/linux-5.15/initramfs-5.15.227.cpio.gz     359,282 bytes
 build/linux-5.15/config-5.15.227
 build/linux-5.15/build-info.txt

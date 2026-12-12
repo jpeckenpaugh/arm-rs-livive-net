@@ -31,6 +31,7 @@ and constraints, then use this index.
 | [`results/2026-12-12-linux-5.15.md`](results/2026-12-12-linux-5.15.md) | Linux 5.15.227 native + wasm; 128 MiB guest |
 | [`results/2026-12-12-linux-console-sizes.md`](results/2026-12-12-linux-console-sizes.md) | Resizable/portrait browser console + Fit |
 | [`results/2026-12-12-linux-mobile-input.md`](results/2026-12-12-linux-mobile-input.md) | Touch keyboard input + compact terminal key bar |
+| [`results/2026-12-12-linux-machine-knobs.md`](results/2026-12-12-linux-machine-knobs.md) | Guest RAM tiers, host speed, emulated guest clock |
 | [`results/2026-12-12-linux-2.6.md`](results/2026-12-12-linux-2.6.md) | Linux 2.6.39.4 native + wasm via ATAGS |
 | [`results/2026-12-12-linux-6.19.md`](results/2026-12-12-linux-6.19.md) | Linux 6.19.14 native + wasm, 128 MiB, GCC 10 |
 | [`results/2026-12-08-world-maker-triage.md`](results/2026-12-08-world-maker-triage.md) | World Maker intake: scope, data packs, and first-release plan |

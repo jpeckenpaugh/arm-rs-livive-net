@@ -165,6 +165,11 @@ cargo build --manifest-path rust/arm9p-wasm/Cargo.toml \
   full-size scratch grid on the stack, so `.cargo/config.toml` gives wasm an
   8 MiB stack. The page's Size selector also sends `stty cols/rows`; Fit is a
   CSS scale of the canvas.
+- `/linux/` also exposes RAM (2.6 32/64/128 MiB; 3.19–6.19 64/128 MiB),
+  Speed (Responsive/Balanced/Turbo host frame budget), and Clock
+  (1/2/5/10 MHz emulated instruction rate). RAM is a `mem=` cap (plus
+  ATAG_MEM on 2.6), not a larger wasm allocation; Clock is not CPU hardware
+  frequency.
 - B05/`sleep` is resolved (FPA/NWFPE plus `LDRT` writeback). `sleep 1` returns
   and is in the guest eval. The SP804 now has a free-running clock and a
   deterministic mode; see `docs/known-issues.md` and

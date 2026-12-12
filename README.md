@@ -41,11 +41,11 @@ appliance on the Rust CPU and play UMPIRE, Chess, Minesweeper, and six more.
   transport. The full 46-check guest suite runs on the 3.10 boot.
 - **Linux in the browser.** `/linux/` boots 2.6.39.4, 3.19.8, 4.19.325,
   5.15.227, or 6.19.14 on the same A32 core compiled to wasm32, attaches the
-  `lterm` VT100 console to `ttyAMA0`, and (except on 2.6) exposes a read-only
-  `ArchiveFs` at `/v9fs` (packed from `share/`, with a two-file `DemoFs`
-  fallback). Header selectors switch kernels and terminal sizes (80×24,
-  100×30, 132×43, and portrait 60×40/80×50); **Fit** scales the canvas to the
-  viewport. On touch devices,
+  `lterm` VT100 console to `ttyAMA0`, and exposes a read-only `ArchiveFs` at
+  `/v9fs` (packed from `share/`, with a two-file `DemoFs` fallback). Header
+  selectors switch kernels, terminal sizes (80×24, 100×30, 132×43, and
+  portrait 60×40/80×50), guest RAM, speed, and emulated clock; **Fit** scales
+  the canvas to the viewport. On touch devices,
   tapping the terminal opens the native keyboard, and a compact key bar adds
   `Esc`/`Tab`/`Ctrl`/`Alt`/arrows and `Ctrl-C`/`Ctrl-D`/`Ctrl-Z`.
 - **Nine-game appliance.** A freestanding ARM menu serves UMPIRE, Checkers,

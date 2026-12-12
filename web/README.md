@@ -79,10 +79,17 @@ keeping the intrinsic framebuffer resolution. The wasm terminal is compiled
 for 132×50; `.cargo/config.toml` gives the wasm machine an 8 MiB stack for the
 resize scratch grid.
 
+**RAM** selects guest-visible memory: 32/64/128 MiB for 2.6, and 64/128 MiB
+for 3.19–6.19. The machine still backs 128 MiB; the kernel is capped with
+`mem=`, and 2.6 also gets a matching ATAG_MEM. **Speed** sets the host frame
+budget (Responsive/Balanced/Turbo) without changing guest time. **Clock** sets
+the emulated instruction time scale (1/2/5/10 MHz guest rate); it is not a CPU
+hardware frequency.
+
 On touch devices, tapping the terminal focuses a hidden native input and opens
 the device keyboard. A compact **key bar** (toggle **Keys**) adds `Esc`, `Tab`,
 sticky `Ctrl`/`Alt`, arrows, `Ctrl-C`/`Ctrl-D`/`Ctrl-Z`, and `Paste`; the
-kernel/Size/Fit controls are unchanged.
+kernel/Size/RAM/Speed/Clock/Fit controls are unchanged.
 
 To make the browser `/v9fs` show the host `share/` directory, `make
 linux-wasm` packs it into `web/linux/v9fs.bin`. `linux.js` fetches that bundle

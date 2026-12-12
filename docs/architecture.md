@@ -137,7 +137,10 @@ virtio-mmio transport. It streams
 pick the kernel and the initramfs load address (`0x00800000` vs `0x01000000`),
 plus the terminal viewport (80×24, 100×30, 132×43, portrait 60×40/80×50).
 `term_resize` changes the `lterm` grid and the page sends `stty cols/rows` so
-the guest tty matches; **Fit** scales the canvas to the viewport. On touch
+the guest tty matches; **Fit** scales the canvas to the viewport. A **RAM**
+selector caps guest memory with `mem=` (and ATAG_MEM on 2.6); **Speed** sets
+the host frame budget; **Clock** changes the deterministic ns-per-instruction
+time scale. On touch
 devices, tapping the canvas focuses a hidden native input for the OS keyboard,
 and a compact key bar supplies Esc/Tab/sticky Ctrl/Alt/arrows/Ctrl-C/D/Z. The wasm
 terminal is compiled for 132×50 and `.cargo/config.toml` gives wasm an 8 MiB

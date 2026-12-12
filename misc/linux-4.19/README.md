@@ -21,7 +21,7 @@ downloads `linux-4.19.325.tar.xz` (SHA-256 pinned in
 
 ```text
 build/linux-4.19/Image-4.19.325               7,817,656 bytes
-build/linux-4.19/vexpress-armjs-4.19.dtb          3,321 bytes
+build/linux-4.19/vexpress-armjs-4.19.dtb          3,275 bytes
 build/linux-4.19/initramfs-4.19.325.cpio.gz     359,282 bytes
 build/linux-4.19/config-4.19.325
 build/linux-4.19/build-info.txt

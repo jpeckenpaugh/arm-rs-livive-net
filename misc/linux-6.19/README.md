@@ -29,7 +29,7 @@ Outputs:
 
 ```text
 build/linux-6.19/Image-6.19.14              11,863,728 bytes
-build/linux-6.19/vexpress-armjs-6.19.dtb         3,267 bytes
+build/linux-6.19/vexpress-armjs-6.19.dtb         3,275 bytes
 build/linux-6.19/initramfs-6.19.14.cpio.gz     359,282 bytes
 build/linux-6.19/config-6.19.14
 build/linux-6.19/build-info.txt

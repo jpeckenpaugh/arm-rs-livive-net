@@ -20,6 +20,8 @@ const DEFAULTS = {
   kernel: "3.19",
   chunks: 2400,
   chunk: 500_000,
+  ram: null,
+  mhz: 1,
 };
 
 // Kernel asset sets. `base` is the initramfs load address (hex) the wasm
@@ -88,9 +90,17 @@ function parseArgs(argv) {
       case "--chunk":
         opts.chunk = Number(argv[++i]);
         break;
+      case "--ram":
+        opts.ram = Number(argv[++i]);
+        break;
+      case "--mhz":
+        opts.mhz = Number(argv[++i]);
+        break;
       case "-h":
       case "--help":
-        console.log("usage: node scripts/linux-wasm-check.mjs [--dir DIR] [--kernel 2.6|3.19|4.19|5.15|6.19]");
+        console.log(
+          "usage: node scripts/linux-wasm-check.mjs [--dir DIR] [--kernel 2.6|3.19|4.19|5.15|6.19] [--ram MB] [--mhz N]",
+        );
         process.exit(0);
         break;
       default:
@@ -105,6 +115,23 @@ function parseArgs(argv) {
   return opts;
 }
 
+function patchDtbRam(bytes, mb) {
+  const prefix = [0x6d, 0x65, 0x6d, 0x3d];
+  for (let i = 0; i + 8 <= bytes.length; i += 1) {
+    if (prefix.some((b, j) => bytes[i + j] !== b)) continue;
+    if (bytes[i + 4] < 0x30 || bytes[i + 4] > 0x39) continue;
+    if (bytes[i + 5] < 0x30 || bytes[i + 5] > 0x39) continue;
+    if (bytes[i + 6] < 0x30 || bytes[i + 6] > 0x39) continue;
+    if (bytes[i + 7] !== 0x4d) continue;
+    const digits = String(mb).padStart(3, "0");
+    bytes[i + 4] = digits.charCodeAt(0);
+    bytes[i + 5] = digits.charCodeAt(1);
+    bytes[i + 6] = digits.charCodeAt(2);
+    return bytes;
+  }
+  throw new Error("DTB bootargs have no mem=NNNM tier");
+}
+
 const decoder = new TextDecoder("utf-8", { fatal: false });
 
 async function main() {
@@ -112,7 +139,11 @@ async function main() {
   const kernel = KERNELS[opts.kernel];
   const off = (name) => resolve(opts.dir, name);
 
-  console.log(`kernel: Linux ${kernel.label} (initramfs base ${kernel.base})`);
+  console.log(
+    `kernel: Linux ${kernel.label} (initramfs base ${kernel.base})` +
+      (opts.ram ? ` ram=${opts.ram}M` : "") +
+      ` clock=${opts.mhz}MHz`,
+  );
 
   const wasmBytes = readFileSync(off("linux-machine.wasm"));
   const { instance } = await WebAssembly.instantiate(wasmBytes, {});
@@ -123,6 +154,19 @@ async function main() {
     if (rc !== 0) throw new Error(`linux_set_initramfs_base(${kernel.base}) returned ${rc}`);
   } else if (kernel.base !== "0x00800000") {
     throw new Error("wasm module has no linux_set_initramfs_base export");
+  }
+
+  const ns = Math.round(1000 / opts.mhz);
+  if (typeof w.linux_set_time_scale !== "function") {
+    throw new Error("wasm module has no linux_set_time_scale export");
+  }
+  const clockRc = w.linux_set_time_scale(ns);
+  if (clockRc !== 0) throw new Error(`linux_set_time_scale(${ns}) returned ${clockRc}`);
+
+  if (kernel.mode === "atags" && opts.ram) {
+    if (typeof w.linux_set_ram_mb !== "function") throw new Error("wasm has no linux_set_ram_mb");
+    const rc = w.linux_set_ram_mb(opts.ram);
+    if (rc !== 0) throw new Error(`linux_set_ram_mb(${opts.ram}) returned ${rc}`);
   }
 
   const mem = () => new Uint8Array(w.memory.buffer);
@@ -140,6 +184,7 @@ async function main() {
   for (const asset of kernel.assets) {
     let bytes = readFileSync(off(asset.file));
     if (asset.gunzip) bytes = gunzipSync(bytes);
+    if (asset.kind === 0 && opts.ram) bytes = patchDtbRam(bytes, opts.ram);
     if (bytes.length > w.linux_asset_cap()) {
       throw new Error(`${asset.label} does not fit the staging buffer`);
     }

@@ -66,7 +66,7 @@ const ASSETS =
 
 // Cache-buster for every Linux asset. Bump with the index.html script tag when
 // a kernel/initramfs/share changes; GitHub Pages serves the old copy for hours.
-const ASSET_VERSION = "20261213h";
+const ASSET_VERSION = "20261213i";
 
 // Terminal viewport choices. The wasm terminal is compiled for 132x50 max.
 const SIZES = {
@@ -77,6 +77,37 @@ const SIZES = {
   "80x50": { cols: 80, rows: 50, label: "80×50 portrait" },
 };
 const DEFAULT_SIZE = "80x24";
+
+// Guest RAM tiers. The machine always backs 128 MiB; these cap what the guest
+// kernel is told to use. 3.19/4.19 start at 64 MiB to preserve their original
+// behavior; 2.6 and 5.15/6.19 start at 128 MiB.
+const RAM_TIERS = {
+  "2.6": [32, 64, 128],
+  "3.19": [64, 128],
+  "4.19": [64, 128],
+  "5.15": [64, 128],
+  "6.19": [64, 128],
+};
+const DEFAULT_RAM = { "2.6": 128, "3.19": 64, "4.19": 64, "5.15": 128, "6.19": 128 };
+
+// Host-side execution budget. This changes wall-clock speed and UI
+// responsiveness, never guest time or the guest-visible clock.
+const SPEEDS = {
+  responsive: { label: "Responsive", frameMs: 8, sliceMs: 5, maxSlices: 200 },
+  balanced: { label: "Balanced", frameMs: 11, sliceMs: 8, maxSlices: 400 },
+  turbo: { label: "Turbo", frameMs: 30, sliceMs: 16, maxSlices: 600 },
+};
+const DEFAULT_SPEED = "balanced";
+
+// Guest time per retired instruction. 1000 ns is the historical 1 MHz
+// instruction rate; this is an emulated time scale, not a CPU hardware clock.
+const CLOCKS = {
+  "1": { ns: 1000, label: "1 MHz" },
+  "2": { ns: 500, label: "2 MHz" },
+  "5": { ns: 200, label: "5 MHz" },
+  "10": { ns: 100, label: "10 MHz" },
+};
+const DEFAULT_CLOCK = "1";
 
 function stored(key, fallback) {
   try {
@@ -105,6 +136,31 @@ let sizeKey = SIZES[requestedSize]
     : DEFAULT_SIZE;
 let fit = query.get("fit") === "1" || (query.get("fit") === null && stored("armrs-linux-fit", "0") === "1");
 
+const ramTiers = RAM_TIERS[KERNEL_KEY] || RAM_TIERS[DEFAULT_KERNEL];
+const requestedRam = Number(query.get("ram"));
+const savedRam = Number(stored("armrs-linux-ram", "0"));
+let ramMb = ramTiers.includes(requestedRam)
+  ? requestedRam
+  : ramTiers.includes(savedRam)
+    ? savedRam
+    : DEFAULT_RAM[KERNEL_KEY];
+
+const requestedSpeed = query.get("speed");
+const savedSpeed = stored("armrs-linux-speed", DEFAULT_SPEED);
+let speedKey = SPEEDS[requestedSpeed]
+  ? requestedSpeed
+  : SPEEDS[savedSpeed]
+    ? savedSpeed
+    : DEFAULT_SPEED;
+
+const requestedClock = query.get("clock");
+const savedClock = stored("armrs-linux-clock", DEFAULT_CLOCK);
+let clockKey = CLOCKS[requestedClock]
+  ? requestedClock
+  : CLOCKS[savedClock]
+    ? savedClock
+    : DEFAULT_CLOCK;
+
 const STATUS_BUDGET = 0;
 const STATUS_FAULT = 3;
 
@@ -119,6 +175,9 @@ const kernelSelect = document.getElementById("kernel");
 const versionEl = document.getElementById("version");
 const stage = document.getElementById("stage");
 const sizeSelect = document.getElementById("size");
+const ramSelect = document.getElementById("ram");
+const speedSelect = document.getElementById("speed");
+const clockSelect = document.getElementById("clock");
 const fitToggle = document.getElementById("fit");
 const terminalInput = document.getElementById("terminal-input");
 const keyBar = document.getElementById("keybar");
@@ -147,6 +206,41 @@ if (sizeSelect) {
     store("armrs-linux-size", key);
     updateQuery();
     focusTerminal();
+  });
+}
+
+if (ramSelect) {
+  ramSelect.innerHTML = ramTiers
+    .map((mb) => `<option value="${mb}">${mb} MiB</option>`)
+    .join("");
+  ramSelect.value = String(ramMb);
+  ramSelect.addEventListener("change", () => {
+    const next = Number(ramSelect.value);
+    if (!ramTiers.includes(next)) return;
+    ramMb = next;
+    store("armrs-linux-ram", String(ramMb));
+    updateQuery();
+    location.reload();
+  });
+}
+
+if (speedSelect) {
+  speedSelect.value = speedKey;
+  speedSelect.addEventListener("change", () => {
+    speedKey = SPEEDS[speedSelect.value] ? speedSelect.value : DEFAULT_SPEED;
+    store("armrs-linux-speed", speedKey);
+    updateQuery();
+    focusTerminal();
+  });
+}
+
+if (clockSelect) {
+  clockSelect.value = clockKey;
+  clockSelect.addEventListener("change", () => {
+    clockKey = CLOCKS[clockSelect.value] ? clockSelect.value : DEFAULT_CLOCK;
+    store("armrs-linux-clock", clockKey);
+    updateQuery();
+    location.reload();
   });
 }
 
@@ -466,6 +560,12 @@ function updateQuery() {
   else url.searchParams.set("size", sizeKey);
   if (fit) url.searchParams.set("fit", "1");
   else url.searchParams.delete("fit");
+  if (ramMb === DEFAULT_RAM[KERNEL_KEY]) url.searchParams.delete("ram");
+  else url.searchParams.set("ram", String(ramMb));
+  if (speedKey === DEFAULT_SPEED) url.searchParams.delete("speed");
+  else url.searchParams.set("speed", speedKey);
+  if (clockKey === DEFAULT_CLOCK) url.searchParams.delete("clock");
+  else url.searchParams.set("clock", clockKey);
   history.replaceState(null, "", url);
 }
 
@@ -575,6 +675,29 @@ function bytesView(ptr, len) {
   return new Uint8Array(mem.buffer, ptr, len);
 }
 
+// The DTB carries a fixed-width `mem=NNNM` bootarg. Replace its three digits
+// in place so the guest uses the selected RAM tier without rebuilding the DTB.
+function patchDtbRam(bytes, mb) {
+  const prefix = [0x6d, 0x65, 0x6d, 0x3d]; // "mem="
+  for (let i = 0; i + 8 <= bytes.length; i += 1) {
+    let match = true;
+    for (let j = 0; j < 4; j += 1) {
+      if (bytes[i + j] !== prefix[j]) { match = false; break; }
+    }
+    if (!match) continue;
+    if (bytes[i + 4] < 0x30 || bytes[i + 4] > 0x39) continue;
+    if (bytes[i + 5] < 0x30 || bytes[i + 5] > 0x39) continue;
+    if (bytes[i + 6] < 0x30 || bytes[i + 6] > 0x39) continue;
+    if (bytes[i + 7] !== 0x4d) continue; // 'M'
+    const digits = String(mb).padStart(3, "0");
+    bytes[i + 4] = digits.charCodeAt(0);
+    bytes[i + 5] = digits.charCodeAt(1);
+    bytes[i + 6] = digits.charCodeAt(2);
+    return bytes;
+  }
+  throw new Error("DTB bootargs have no mem=NNNM tier");
+}
+
 async function boot() {
   setStatus("loading machine…");
   const wasmBytes = await fetchBytes(`./linux-machine.wasm?v=${ASSET_VERSION}`, "wasm");
@@ -582,6 +705,20 @@ async function boot() {
   wasm = instance.exports;
   mem = wasm.memory;
   if (!mem) throw new Error("wasm module did not export memory");
+
+  if (typeof wasm.linux_set_time_scale !== "function") {
+    throw new Error("wasm module has no linux_set_time_scale export");
+  }
+  const clockRc = wasm.linux_set_time_scale(CLOCKS[clockKey].ns);
+  if (clockRc !== 0) throw new Error(`linux_set_time_scale returned ${clockRc}`);
+
+  if (KERNEL.mode === "atags") {
+    if (typeof wasm.linux_set_ram_mb !== "function") {
+      throw new Error("wasm module has no linux_set_ram_mb export");
+    }
+    const ramRc = wasm.linux_set_ram_mb(ramMb);
+    if (ramRc !== 0) throw new Error(`linux_set_ram_mb(${ramMb}) returned ${ramRc}`);
+  }
 
   // The 3.19 initramfs sits at 8 MiB; 4.19 and 5.15 need 16 MiB for a larger Image.
   // Tell the module before any blob is loaded.
@@ -608,6 +745,9 @@ async function boot() {
     if (asset.gunzip) {
       setStatus(`unpacking ${asset.label}…`);
       bytes = await gunzip(bytes);
+    }
+    if (asset.kind === 0) {
+      bytes = patchDtbRam(bytes, ramMb);
     }
     if (bytes.length > assetCap) {
       throw new Error(`${asset.label} is ${bytes.length} bytes (cap ${assetCap})`);
@@ -712,18 +852,22 @@ function pump() {
 
   let slices = 0;
   let status = STATUS_BUDGET;
+  const speed = SPEEDS[speedKey];
 
   do {
     const t0 = performance.now();
     status = wasm.linux_run(chunk);
     const dt = Math.max(0.05, performance.now() - t0);
-    // Aim each slice at ~8 ms so typing stays responsive.
+    // Aim each slice at the selected budget so typing stays responsive.
     if (slices < 2) {
-      chunk = Math.min(4_000_000, Math.max(20_000, Math.round(chunk * (8 / dt))));
+      chunk = Math.min(
+        4_000_000,
+        Math.max(20_000, Math.round(chunk * (speed.sliceMs / dt))),
+      );
     }
     slices += 1;
     if (status === STATUS_FAULT) break;
-  } while (performance.now() - frameStart < 11 && slices < 400);
+  } while (performance.now() - frameStart < speed.frameMs && slices < speed.maxSlices);
 
   blit();
   report(status);
