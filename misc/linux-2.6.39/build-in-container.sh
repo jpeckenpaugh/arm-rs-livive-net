@@ -163,14 +163,21 @@ make -j"$JOBS" ARCH=arm CROSS_COMPILE="$CROSS" \
     KCFLAGS="$PIE_CFLAGS" KAFLAGS="-fno-PIE" \
     Image
 
-# 2.6 has no LZO initrd support.  Repack the stock 3.10 OABI/FPA rootfs as
-# gzip and add the 2.6 console prompt (the stock init sets HOME but no PS1)
-# plus the /root directory its `cd /root` expects.
-echo "==> repacking initramfs as gzip"
+# 2.6 has no LZO initrd support.  Start from the shared 3.19 BusyBox 1.38.0
+# (musl-static EABI) rootfs, which is the same userspace all the newer kernels
+# use.  The 3.19 rootfs relies on devtmpfs; 2.6 has DEVTMPFS=n, so copy the
+# static /dev nodes from the 3.10 OABI rootfs and add /root + the 2.6 init.
+echo "==> repacking initramfs as gzip (BusyBox 1.38.0)"
 IR=/tmp/initramfs-2.6
-rm -rf "$IR"
-mkdir -p "$IR"
-( cd "$IR" && lzop -dc "$REPO/initramfs.cpio.lzo" | cpio -idm --no-absolute-filenames >/dev/null 2>&1 )
+DEVSRC=/tmp/initramfs-2.6-dev
+rm -rf "$IR" "$DEVSRC"
+mkdir -p "$IR" "$DEVSRC"
+( cd "$IR" && gzip -dc "$REPO/build/linux-3.19/initramfs-3.19.8.cpio.gz" \
+    | cpio -idm --no-absolute-filenames >/dev/null 2>&1 )
+( cd "$DEVSRC" && lzop -dc "$REPO/initramfs.cpio.lzo" \
+    | cpio -idm --no-absolute-filenames >/dev/null 2>&1 )
+rm -rf "$IR/dev"
+cp -a "$DEVSRC/dev" "$IR/dev"
 mkdir -p "$IR/root"
 cat > "$IR/init" <<'EOF'
 #!/bin/sh
@@ -209,7 +216,7 @@ fi
     echo "initramfs_bytes: $initrd_bytes"
     echo "initramfs_base: $INITRAMFS_BASE"
     echo "initramfs_end: $initrd_end"
-    echo "initramfs: repacked stock 3.10 OABI/FPA rootfs (gzip, PS1 added)"
+    echo "initramfs: 3.19 BusyBox 1.38.0 (musl EABI) + static 3.10 /dev (gzip)"
     echo "board: PLAT_PHYS_OFFSET=0, TIMER0/1 = single SP804 at 0x10011000"
     echo "boot: ATAGS (no DTB)"
     echo "image_sha256: $(sha256sum "$OUT/Image-$KVER" | cut -d' ' -f1)"

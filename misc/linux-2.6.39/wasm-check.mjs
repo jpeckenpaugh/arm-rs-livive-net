@@ -72,10 +72,10 @@ for (let steps = 0; steps < deadline; ) {
   if (!typed && text.includes("~ #")) {
     // The wasm console injects `stty echo` on the first prompt; wait one
     // chunk, then run the acceptance command.
-    type("busybox\r");
+    type("busybox 2>&1 | head -n 1\r");
     typed = true;
   }
-  if (typed && text.includes("BusyBox v1.20.2")) break;
+  if (typed && text.includes("BusyBox v1.38.0")) break;
   if (typed && steps > 60_000_000) break;
 }
 
@@ -84,7 +84,7 @@ if (!text.includes("~ #")) {
   console.error(text);
   process.exit(1);
 }
-if (!text.includes("BusyBox v1.20.2")) {
+if (!text.includes("BusyBox v1.38.0")) {
   console.error("FAIL: busybox did not run");
   console.error(text);
   process.exit(1);

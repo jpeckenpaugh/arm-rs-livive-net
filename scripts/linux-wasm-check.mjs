@@ -204,7 +204,9 @@ async function main() {
   const expectations =
     kernel.mode === "atags"
       ? [
-          { input: "busybox\r", want: /BusyBox v1\.20\.2/ },
+          { input: "busybox 2>&1 | head -n 1\r", want: /BusyBox v1\.38\.0/ },
+          { input: "echo MATH=$((2+3*4))\r", want: /MATH=14/ },
+          { input: "busybox --list | wc -l\r", want: /133/ },
           { input: "echo 2.6-shell-ok\r", want: /2\.6-shell-ok/ },
           { input: "uname -a\r", want: /2\.6\.39\.4/ },
         ]

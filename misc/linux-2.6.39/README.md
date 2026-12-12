@@ -3,7 +3,8 @@
 2.6.39.4 is the last 2.6 kernel. It predates device tree and VExpress's
 `ARCH_VEXPRESS` DT support: the board is `arch/arm/mach-vexpress/v2m.c`
 plus **ATAGS**. This tree boots natively on `ldlt-arm-core` +
-`ldlt-arm-devs` to the stock 3.10 OABI/FPA BusyBox `~ #` prompt.
+`ldlt-arm-devs` to the same BusyBox 1.38.0 (musl-static EABI) `~ #` prompt
+used by the newer kernels.
 
 ```text
 Linux version 2.6.39.4 (gcc 6.3.0) #1
@@ -18,8 +19,9 @@ mount: mounting armjs on /v9fs failed: No such device
 ~ #
 ```
 
-The `/v9fs` mount failure is expected: 2.6 has no 9P or virtio. The
-acceptance is the native shell, not the share.
+The `/v9fs` mount failure is expected: 2.6 carries the 9P client and a
+virtio transport, but not virtio-mmio (the emulated transport), so the share
+is not reachable. The acceptance is the native shell, not the share.
 
 ## Build
 
@@ -40,15 +42,18 @@ and writes:
 
 ```text
 build/linux-2.6.39/Image-2.6.39.4                2,070,628 bytes
-build/linux-2.6.39/initramfs-2.6.39.4.cpio.gz      126,146 bytes
+build/linux-2.6.39/initramfs-2.6.39.4.cpio.gz     359,281 bytes
 build/linux-2.6.39/config-2.6.39.4
 build/linux-2.6.39/build-info.txt
 ```
 
-The initramfs is the stock 3.10 rootfs (`initramfs.cpio.lzo`) repacked as
-gzip because 2.6 has no LZO initrd. Its `init` is unchanged apart from
-adding `PS1='~ # '` and creating the `/root` directory its `cd /root`
-expects. The 3.19 EABI/musl rootfs was not needed.
+The initramfs starts from the shared 3.19 BusyBox 1.38.0 (musl EABI) rootfs
+and is repacked as gzip because 2.6 has no LZO initrd. The 3.19 rootfs relies
+on devtmpfs; 2.6 has `DEVTMPFS=n`, so the static `/dev` nodes are copied from
+the 3.10 OABI rootfs. A 2.6-specific `init` mounts proc, attempts the expected
+`/v9fs` mount (fails: no 9P transport), sets `PS1` and execs the shell. The
+EABI BusyBox works on the 2.6 kernel (`AEABI=y`); the old 1.20.2 rootfs was
+only a bring-up shortcut.
 
 ### Toolchain
 
@@ -95,7 +100,8 @@ machine map.
 `vexpress_defconfig` plus overrides. The non-obvious choices:
 
 - `SMP=n`, `NR_CPUS=1`, `VMSPLIT_3G`, `AEABI=y`, `OABI_COMPAT=y`,
-  `FPE_NWFPE=y` (the 3.10 rootfs is OABI/FPA), `VFP=n`, `NEON=n`.
+  `FPE_NWFPE=y` (2.6-era compatibility; the rootfs is EABI), `VFP=n`,
+  `NEON=n`.
 - **`SLAB=y` instead of `SLUB`.** With SLUB the `kmalloc-256` freelist
   head came back as stale ASCII (`dev`, then `tty6`) during `vty_init`, and
   `kmem_cache_alloc` oopsed. SLAB avoids 2.6.39's per-CPU double-cmpxchg
@@ -144,13 +150,13 @@ worth preserving:
 
 ### Result
 
-`--stop-at-shell`: **22,977,367 steps**, `undefined=0` at exit:
+`--stop-at-shell`: **35,469,399 steps**, `undefined=0` at exit:
 
 ```text
-steps: 22977367
+steps: 35469399
 pc:    0xc01560f4
 cpsr:  0x20000093 (mode 0x13)
-traps: svc=116 irq=1725 undefined=27 data_abort=77 prefetch_abort=159
+traps: svc=133 irq=2972 undefined=0 data_abort=95 prefetch_abort=150
 uart (last line): "~ #"
 ```
 
@@ -158,7 +164,7 @@ uart (last line): "~ #"
 and `cat /proc/version` and asserts:
 
 ```text
-BusyBox v1.20.2 (2012-10-28 05:09:21 JST) multi-call binary.
+BusyBox v1.38.0 (2026-12-12 09:41:26 UTC) multi-call binary.
 Linux (none) 2.6.39.4 ... armv7l GNU/Linux
 2.6-shell-ok
 Linux version 2.6.39.4 (gcc version 6.3.0 ...)

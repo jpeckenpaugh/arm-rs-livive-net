@@ -15,8 +15,6 @@ const KERNELS = {
     initramfs: "initramfs-2.6.39.4.cpio.gz",
     initramfsBase: 0x01000000,
     mode: "atags",
-    // The stock 2.6 OABI rootfs has BusyBox 1.20.2 without an stty applet.
-    stty: false,
   },
   "3.19": {
     label: "3.19.8",
@@ -507,7 +505,7 @@ function setTerminalSize(key, { announce = true, boot = false } = {}) {
   syncCanvas();
   const cols = fbW / 12;
   const rows = fbH / 20;
-  if (running && announce && KERNEL.stty !== false && !(boot && cols === 80 && rows === 24)) {
+  if (running && announce && !(boot && cols === 80 && rows === 24)) {
     send(encoder.encode(`stty cols ${cols} rows ${rows}\r`));
   }
 }

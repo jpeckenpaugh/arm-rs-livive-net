@@ -6,14 +6,22 @@
 # 2.6.39 is the last 2.6 kernel and predates device tree.  VExpress is a
 # board file + ATAGS machine, so there is no DTB: the image is booted with
 # `arm-run --boot --atags`.  The build reuses the pinned Debian stretch/GCC
-# 6.3 toolchain image from 3.19 and repacks the stock 3.10 OABI/FPA
-# initramfs (the 2.6-era userspace) as gzip, because 2.6 has no LZO initrd.
+# 6.3 toolchain image and the shared 3.19 BusyBox 1.38.0 (musl EABI) rootfs;
+# 2.6 has no LZO initrd, so the rootfs is repacked as gzip.  The static /dev
+# nodes come from the 3.10 OABI rootfs because 2.6 has DEVTMPFS=n.
 #
 # Outputs land in build/linux-2.6.39/.
 set -eu
 
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
 TAG=armjs-linux-3.19
+
+for f in "$ROOT/build/linux-3.19/initramfs-3.19.8.cpio.gz" "$ROOT/initramfs.cpio.lzo"; do
+    if [ ! -f "$f" ]; then
+        echo "build.sh: missing $f; run 'make linux-3.19-build' first" >&2
+        exit 1
+    fi
+done
 
 if ! docker image inspect "$TAG" >/dev/null 2>&1; then
     echo "==> building toolchain image $TAG"

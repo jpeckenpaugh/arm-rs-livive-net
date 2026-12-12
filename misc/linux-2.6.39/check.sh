@@ -42,7 +42,7 @@ printf 'busybox\nuname -a\necho 2.6-shell-ok\ncat /proc/version\n' \
         --cmdline "console=ttyAMA0 mem=128M rdinit=/init" \
         > "$BUILD/check-commands.log" 2>&1 || true
 
-for needle in 'BusyBox v1.20.2' '2.6-shell-ok' 'Linux version 2.6.39.4'; do
+for needle in 'BusyBox v1.38.0' '2.6-shell-ok' 'Linux version 2.6.39.4'; do
     if grep -q "$needle" "$BUILD/check-commands.log"; then
         echo "PASS: $needle"
     else
