@@ -60,6 +60,31 @@ EOF
 #    CLCD/DMC/SMC/GPIO blocks are absent)
 # v2m.c's clocksource (V2M_TIMER1) and clockevents (V2M_TIMER0) already land
 # on the two channels of the modelled SP804 at 0x10011000, both IRQ 34.
+echo "==> adding virtio-mmio (9P) to the 2.6 tree"
+# Linux 2.6.39 predates the virtio-mmio transport (added in 3.2).  Backport
+# the 3.2 driver and register the host device as a platform device.
+cp "$REPO/misc/linux-2.6.39/virtio_mmio.c" drivers/virtio/
+cp "$REPO/misc/linux-2.6.39/virtio_mmio.h" include/linux/
+cat >> drivers/virtio/Kconfig <<'EOF'
+
+config VIRTIO_MMIO
+	tristate "Platform bus driver for memory mapped virtio devices (EXPERIMENTAL)"
+	depends on EXPERIMENTAL
+	select VIRTIO
+	select VIRTIO_RING
+	---help---
+	  This drivers provides support for virtio based paravirtual device
+	  drivers over a memory mapped transport.  The arm-rs VExpress board
+	  registers the 9P device statically at 0x10015000.
+
+	  If unsure, say N.
+EOF
+echo 'obj-$(CONFIG_VIRTIO_MMIO) += virtio_mmio.o' >> drivers/virtio/Makefile
+# 2.6 only sources drivers/virtio/Kconfig from KVM arch sections, not ARM.
+# Source it globally so VIRTIO/VIRTIO_MMIO can be selected on VExpress.
+echo 'source "drivers/virtio/Kconfig"' >> drivers/Kconfig
+patch -p1 < "$REPO/misc/linux-2.6.39/virtio-mmio-board.patch"
+
 echo "==> applying arm-rs VExpress board patch"
 patch -p1 < "$REPO/misc/linux-2.6.39/board-armjs.patch"
 
@@ -108,6 +133,14 @@ scripts/config --enable SYSFS
 scripts/config --enable TMPFS
 scripts/config --enable SERIAL_AMBA_PL011
 scripts/config --enable SERIAL_AMBA_PL011_CONSOLE
+# 9P over the host's legacy virtio-mmio device (0x10015000, IRQ 47).
+scripts/config --enable EXPERIMENTAL
+scripts/config --enable VIRTIO
+scripts/config --enable VIRTIO_RING
+scripts/config --enable VIRTIO_MMIO
+scripts/config --enable NET_9P
+scripts/config --enable NET_9P_VIRTIO
+scripts/config --enable 9P_FS
 # Early printk via the machine debug-macro (physical 0x10009000), so the
 # first boot can be followed before the PL011 driver's arch_initcall.
 scripts/config --enable DEBUG_LL
@@ -118,7 +151,9 @@ scripts/config --enable DEBUG_KERNEL
 # they cannot fault on the absent 0x10020000/0x100e* windows.
 scripts/config --disable MTD
 scripts/config --disable ATA
-scripts/config --disable NET
+# 9P needs the network stack (NET + INET) even though it has no netdevice.
+scripts/config --enable NET
+scripts/config --enable INET
 scripts/config --disable NETDEVICES
 scripts/config --disable SMSC911X
 scripts/config --disable USB
@@ -154,7 +189,7 @@ yes "" | make ARCH=arm CROSS_COMPILE="$CROSS" oldconfig >/dev/null
 set -o pipefail
 
 echo "==> final config (selected options)"
-grep -E '^(CONFIG_(SMP|NR_CPUS|VMSPLIT_3G|VMSPLIT_2G|AEABI|OABI_COMPAT|FPE_NWFPE|VFP|NEON|THUMB2_KERNEL|BLK_DEV_INITRD|RD_GZIP|DEVTMPFS|SERIAL_AMBA_PL011_CONSOLE|ARCH_VEXPRESS|ARCH_VEXPRESS_CA9X4|ARM_GIC|ARM_TIMER_SP804|CACHE_L2X0)=|# CONFIG_(SMP|VMSPLIT_2G|VFP|NEON|THUMB2_KERNEL|CACHE_L2X0) is not set)' .config || true
+grep -E '^(CONFIG_(SMP|NR_CPUS|VMSPLIT_3G|VMSPLIT_2G|AEABI|OABI_COMPAT|FPE_NWFPE|VFP|NEON|THUMB2_KERNEL|BLK_DEV_INITRD|RD_GZIP|DEVTMPFS|SERIAL_AMBA_PL011_CONSOLE|ARCH_VEXPRESS|ARCH_VEXPRESS_CA9X4|ARM_GIC|ARM_TIMER_SP804|CACHE_L2X0|NET|INET|VIRTIO|VIRTIO_MMIO|NET_9P|NET_9P_VIRTIO|9P_FS)=|# CONFIG_(SMP|VMSPLIT_2G|VFP|NEON|THUMB2_KERNEL|CACHE_L2X0) is not set)' .config || true
 
 echo "==> building Image"
 make -j"$JOBS" ARCH=arm CROSS_COMPILE="$CROSS" \
@@ -185,8 +220,8 @@ cat > "$IR/init" <<'EOF'
 echo "Mounting procfs"
 /bin/mount -t proc none /proc
 
-echo "Mounting v9fs at /v9fs (expected to fail on 2.6: no 9p/virtio)"
-/bin/mount -t 9p -o trans=virtio armjs /v9fs
+echo "Mounting v9fs at /v9fs"
+/bin/mount -t 9p -o trans=virtio,version=9p2000.u armjs /v9fs
 
 cd /root
 export HOME=/root
@@ -218,6 +253,7 @@ fi
     echo "initramfs_end: $initrd_end"
     echo "initramfs: 3.19 BusyBox 1.38.0 (musl EABI) + static 3.10 /dev (gzip)"
     echo "board: PLAT_PHYS_OFFSET=0, TIMER0/1 = single SP804 at 0x10011000"
+    echo "9p: virtio-mmio backport, device at 0x10015000 IRQ 47, 9p2000.u"
     echo "boot: ATAGS (no DTB)"
     echo "image_sha256: $(sha256sum "$OUT/Image-$KVER" | cut -d' ' -f1)"
     echo "initramfs_sha256: $(sha256sum "$OUT/initramfs-$KVER.cpio.gz" | cut -d' ' -f1)"

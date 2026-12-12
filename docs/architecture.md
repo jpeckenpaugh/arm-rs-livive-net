@@ -130,7 +130,8 @@ site is deployed from `web/` to <https://arm-rs.livive.net/> by
 `rust/arm-linux-wasm` is the Linux sibling: the same A32 core plus the VExpress
 machine and `lterm`, compiled into one wasm32 module. The machine is 128 MiB;
 3.19.8/4.19.325 DTBs declare 64 MiB and 5.15.227/6.19.14 declare 128 MiB; 2.6
-has no DTB and receives ATAGS. It streams
+has no DTB and receives ATAGS, then mounts `/v9fs` through the backported
+virtio-mmio transport. It streams
 `ttyAMA0` into the terminal and serves `/v9fs` from a packed `ArchiveFs`
 (`web/linux/v9fs.bin`) or the built-in `DemoFs`. The page's header selectors
 pick the kernel and the initramfs load address (`0x00800000` vs `0x01000000`),
@@ -288,8 +289,8 @@ vectors SVC/abort traps back into the guest.
 1. `boot()` loads `Image-3.10.29` at `0x8000`, initrd at `0x800000`, DTB at
    `0x100`, sets `r2 = 0x100`, and starts the loop.
 2. `/init` mounts procfs and `mount -t 9p -o trans=virtio armjs /v9fs`
-   (3.19/4.19/5.15/6.19 add `version=9p2000.u`), then execs `sh`. 2.6 has no
-   9P/virtio, so `/v9fs` mount fails and the shell is the acceptance.
+   (3.19/4.19/5.15/6.19 add `version=9p2000.u`), then execs `sh`. 2.6 mounts
+   the same share through the backported virtio-mmio transport.
 3. The harness intercepts a bare `exit`/`logout` host-side and detaches
    cleanly; otherwise the guest would kill PID 1 (init is `sh`) and print a
    kernel panic.

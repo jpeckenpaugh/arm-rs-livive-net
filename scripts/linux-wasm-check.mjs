@@ -152,7 +152,7 @@ async function main() {
 
   let shareLoaded = false;
   const sharePath = off("v9fs.bin");
-  if (kernel.mode !== "atags" && existsSync(sharePath) && typeof w.linux_share_cap === "function") {
+  if (existsSync(sharePath) && typeof w.linux_share_cap === "function") {
     const bytes = readFileSync(sharePath);
     if (bytes.length > w.linux_share_cap()) {
       throw new Error(`v9fs.bin is ${bytes.length} bytes (cap ${w.linux_share_cap()})`);
@@ -207,6 +207,13 @@ async function main() {
           { input: "busybox 2>&1 | head -n 1\r", want: /BusyBox v1\.38\.0/ },
           { input: "echo MATH=$((2+3*4))\r", want: /MATH=14/ },
           { input: "busybox --list | wc -l\r", want: /133/ },
+          ...(shareLoaded
+            ? [
+                { input: "ls /v9fs\r", want: /mcroot/ },
+                { input: "ls /v9fs/mcroot/usr/bin/mc\r", want: /usr\/bin\/mc/ },
+                { input: "mount | grep v9fs\r", want: /type 9p/ },
+              ]
+            : []),
           { input: "echo 2.6-shell-ok\r", want: /2\.6-shell-ok/ },
           { input: "uname -a\r", want: /2\.6\.39\.4/ },
         ]

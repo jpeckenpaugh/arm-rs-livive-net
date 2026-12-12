@@ -337,6 +337,7 @@ LINUX_26_IMAGE ?= $(LINUX_26_DIR)/Image-2.6.39.4
 LINUX_26_INITRAMFS ?= $(LINUX_26_DIR)/initramfs-2.6.39.4.cpio.gz
 LINUX_26_INITRAMFS_BASE ?= 0x01000000
 LINUX_26_CMDLINE ?= console=ttyAMA0 mem=128M rdinit=/init
+LINUX_26_9P_ARGS ?= --9p $(SHARE)
 
 linux-2.6-build:
 	./misc/linux-2.6.39/build.sh
@@ -346,7 +347,7 @@ linux-2.6-boot:
 	    --boot --atags --image $(LINUX_26_IMAGE) \
 	    --initramfs $(LINUX_26_INITRAMFS) \
 	    --initramfs-base $(LINUX_26_INITRAMFS_BASE) \
-	    --cmdline "$(LINUX_26_CMDLINE)" --max-steps 0 $(RUST_BOOT_ARGS)
+	    --cmdline "$(LINUX_26_CMDLINE)" --max-steps 0 $(LINUX_26_9P_ARGS) $(RUST_BOOT_ARGS)
 
 linux-2.6-check:
 	./misc/linux-2.6.39/check.sh

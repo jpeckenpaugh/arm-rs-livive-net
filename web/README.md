@@ -65,7 +65,8 @@ click **Take control** to return to manual play.
 compiled to wasm32. The header selector chooses **2.6.39.4**, **3.19.8**
 (default), **4.19.325**, **5.15.227**, or **6.19.14**; the page switches the
 asset set and initramfs load address (`0x00800000` vs `0x01000000`). 2.6 is
-pre-device-tree: it boots from ATAGS with no DTB, and has no 9P/virtio.
+pre-device-tree: it boots from ATAGS with no DTB and mounts `/v9fs` through
+a backported virtio-mmio 9P transport.
 `rust/arm-linux-wasm` links the machine and the Lodolite terminal (`lterm`)
 into one module; the page only schedules `linux_run` slices, maps keys, and
 blits the framebuffer. Kernels are served gzipped (`Image-*.gz`) and
@@ -103,7 +104,8 @@ make linux-2.6-wasm-check
 ```
 
 All five kernels' Images/DTBs/initramfs and `v9fs.bin` are committed under
-`web/linux/` for the Pages deploy (2.6 has no DTB and skips `/v9fs`). The app bar's terminal icon links here from
+`web/linux/` for the Pages deploy (2.6 has no DTB and uses the backported
+virtio-mmio 9P transport). The app bar's terminal icon links here from
 the root appliance.
 
 ## Build

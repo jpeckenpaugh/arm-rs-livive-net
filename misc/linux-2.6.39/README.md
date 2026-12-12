@@ -4,7 +4,8 @@
 `ARCH_VEXPRESS` DT support: the board is `arch/arm/mach-vexpress/v2m.c`
 plus **ATAGS**. This tree boots natively on `ldlt-arm-core` +
 `ldlt-arm-devs` to the same BusyBox 1.38.0 (musl-static EABI) `~ #` prompt
-used by the newer kernels.
+used by the newer kernels, and mounts the host share at `/v9fs` through a
+backported virtio-mmio 9P transport.
 
 ```text
 Linux version 2.6.39.4 (gcc 6.3.0) #1
@@ -14,14 +15,14 @@ Switching to clocksource timer3
 Unpacking initramfs...
 NetWinder Floating Point Emulator V0.97 (extended precision)
 Mounting procfs
-Mounting v9fs at /v9fs (expected to fail on 2.6: no 9p/virtio)
-mount: mounting armjs on /v9fs failed: No such device
+Mounting v9fs at /v9fs
 ~ #
 ```
 
-The `/v9fs` mount failure is expected: 2.6 carries the 9P client and a
-virtio transport, but not virtio-mmio (the emulated transport), so the share
-is not reachable. The acceptance is the native shell, not the share.
+2.6 carries the 9P client and the virtio 9P transport, but not the
+virtio-mmio transport (added upstream in 3.2). The build backports that
+driver and registers the host device at `0x10015000` (IRQ 47), so the share
+is reachable.
 
 ## Build
 
@@ -41,17 +42,20 @@ GCC 6.3.0, binutils 2.28). It verifies
 and writes:
 
 ```text
-build/linux-2.6.39/Image-2.6.39.4                2,070,628 bytes
-build/linux-2.6.39/initramfs-2.6.39.4.cpio.gz     359,281 bytes
+build/linux-2.6.39/Image-2.6.39.4                3,041,956 bytes
+build/linux-2.6.39/initramfs-2.6.39.4.cpio.gz     359,258 bytes
 build/linux-2.6.39/config-2.6.39.4
 build/linux-2.6.39/build-info.txt
 ```
 
+The build also copies `virtio_mmio.c`, `virtio_mmio.h`, and applies
+`virtio-mmio-board.patch` into the kernel tree.
+
 The initramfs starts from the shared 3.19 BusyBox 1.38.0 (musl EABI) rootfs
 and is repacked as gzip because 2.6 has no LZO initrd. The 3.19 rootfs relies
 on devtmpfs; 2.6 has `DEVTMPFS=n`, so the static `/dev` nodes are copied from
-the 3.10 OABI rootfs. A 2.6-specific `init` mounts proc, attempts the expected
-`/v9fs` mount (fails: no 9P transport), sets `PS1` and execs the shell. The
+the 3.10 OABI rootfs. A 2.6-specific `init` mounts proc, mounts `/v9fs` with `version=9p2000.u`,
+sets `PS1` and execs the shell. The
 EABI BusyBox works on the 2.6 kernel (`AEABI=y`); the old 1.20.2 rootfs was
 only a bring-up shortcut.
 
@@ -110,9 +114,12 @@ machine map.
   SLUB's exact instruction sequence.
 - `DEVTMPFS=n`: the rootfs has static `/dev` nodes and the shell does not
   need it.
-- Drivers for unmodelled windows are disabled (MTD, ATA, NET, USB, MMC,
-  FB/CLCD, sound, RTC, KMI/AMBAKMI). The board still registers the
+- Drivers for unmodelled windows are disabled (MTD, ATA, NETDEVICES, USB,
+  MMC, FB/CLCD, sound, RTC, KMI/AMBAKMI). The board still registers the
   remaining platform devices; no driver means no probe.
+- `NET=y`, `INET=y`, `NET_9P=y`, `NET_9P_VIRTIO=y`, `9P_FS=y`,
+  `VIRTIO=y`, `VIRTIO_MMIO=y` for the host share. `NETDEVICES` stays off;
+  9P needs only `NET`/`INET`, not a network card.
 - `DEBUG_LL=y`, `EARLY_PRINTK=y` (boot with `earlyprintk`) for
   bring-up; harmless without it.
 - `DEBUG_INFO=n`, `MODULES=n`, `WERROR` does not exist in 2.6.
@@ -150,13 +157,13 @@ worth preserving:
 
 ### Result
 
-`--stop-at-shell`: **35,469,399 steps**, `undefined=0` at exit:
+`--stop-at-shell`: **38,037,591 steps**, `undefined=0` at exit:
 
 ```text
-steps: 35469399
-pc:    0xc01560f4
+steps: 38037591
+pc:    0xc0182ed8
 cpsr:  0x20000093 (mode 0x13)
-traps: svc=133 irq=2972 undefined=0 data_abort=95 prefetch_abort=150
+traps: svc=132 irq=3221 undefined=0 data_abort=92 prefetch_abort=147
 uart (last line): "~ #"
 ```
 

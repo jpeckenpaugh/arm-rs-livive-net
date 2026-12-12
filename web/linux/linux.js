@@ -66,7 +66,7 @@ const ASSETS =
 
 // Cache-buster for every Linux asset. Bump with the index.html script tag when
 // a kernel/initramfs/share changes; GitHub Pages serves the old copy for hours.
-const ASSET_VERSION = "20261213g";
+const ASSET_VERSION = "20261213h";
 
 // Terminal viewport choices. The wasm terminal is compiled for 132x50 max.
 const SIZES = {
@@ -624,7 +624,7 @@ async function boot() {
   // Optional: a packed copy of the host share/ directory.  The local
   // `make linux-wasm` writes web/linux/v9fs.bin; a deployed build without it
   // keeps the built-in DemoFs (README + hello.txt).
-  if (KERNEL.mode !== "atags" && typeof wasm.linux_share_cap === "function") {
+  if (typeof wasm.linux_share_cap === "function") {
     try {
       setStatus("loading /v9fs…");
       const bytes = await fetchBytes(`./v9fs.bin?v=${ASSET_VERSION}`, "v9fs");

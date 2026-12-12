@@ -36,9 +36,9 @@ appliance on the Rust CPU and play UMPIRE, Chess, Minesweeper, and six more.
   core; 2.6 is pre-device-tree and uses ATAGS, 3.19/4.19 run with 64 MiB,
   and 5.15/6.19 with 128 MiB. The 3.19+ kernels use a musl-static BusyBox
   1.38.0 (133 applets: `vi`, `less`, `clear`, `top`, `sed`, `awk`, `wget`,
-  `nc`, …). All five share the 3.19 BusyBox 1.38.0 rootfs; all except 2.6
-  mount a host directory over virtio-9p at `/v9fs`, and the full 46-check
-  guest suite runs on the 3.10 boot.
+  `nc`, …). All five share the 3.19 BusyBox 1.38.0 rootfs and mount a host
+  directory over virtio-9p at `/v9fs`; 2.6 uses a backported virtio-mmio
+  transport. The full 46-check guest suite runs on the 3.10 boot.
 - **Linux in the browser.** `/linux/` boots 2.6.39.4, 3.19.8, 4.19.325,
   5.15.227, or 6.19.14 on the same A32 core compiled to wasm32, attaches the
   `lterm` VT100 console to `ttyAMA0`, and (except on 2.6) exposes a read-only

@@ -22,7 +22,7 @@ if [ ! -x "$BIN" ]; then
     cargo build --manifest-path "$ROOT/rust/arm-run/Cargo.toml" --release >/dev/null
 fi
 
-COMMON="--boot --atags --root $BUILD --image $IMAGE --initramfs $INITRAMFS --initramfs-base 0x01000000"
+COMMON="--boot --atags --root $BUILD --9p $ROOT/share --image $IMAGE --initramfs $INITRAMFS --initramfs-base 0x01000000"
 
 echo "==> boot to shell (--stop-at-shell)"
 # shellcheck disable=SC2086
@@ -37,12 +37,12 @@ fi
 echo "PASS: ~ # prompt"
 
 echo "==> run BusyBox and shell commands"
-printf 'busybox\nuname -a\necho 2.6-shell-ok\ncat /proc/version\n' \
+printf 'busybox\nuname -a\necho 2.6-shell-ok\nls /v9fs\nmount | grep v9fs\ncat /proc/version\n' \
     | "$BIN" $COMMON --max-steps 60000000 \
         --cmdline "console=ttyAMA0 mem=128M rdinit=/init" \
         > "$BUILD/check-commands.log" 2>&1 || true
 
-for needle in 'BusyBox v1.38.0' '2.6-shell-ok' 'Linux version 2.6.39.4'; do
+for needle in 'BusyBox v1.38.0' '2.6-shell-ok' 'mcroot' 'type 9p' 'Linux version 2.6.39.4'; do
     if grep -q "$needle" "$BUILD/check-commands.log"; then
         echo "PASS: $needle"
     else

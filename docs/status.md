@@ -57,8 +57,8 @@ clocksource.
 | **Linux 5.15.227 in the browser** | `/linux/?kernel=5.15`; `make linux-5.15-wasm-check` → 319.0M steps, BusyBox/math/9P |
 | **Linux 6.19.14 boots on the Rust CPU** | `make linux-6.19-build` then `make linux-6.19-check`; GCC 10 container, 128 MiB guest, 11.86 MB Image, initramfs at 16 MiB, `/v9fs`, 766.9M native steps |
 | **Linux 6.19.14 in the browser** | `/linux/?kernel=6.19`; `make linux-6.19-wasm-check` → 768.0M steps, BusyBox/math/9P, ~21 s |
-| **Linux 2.6.39.4 boots on the Rust CPU** | `make linux-2.6-build` then `make linux-2.6-check`; pre-DT ATAGS boot, 128 MiB, shared BusyBox 1.38.0 (musl EABI, 133 applets), 35.5M native steps, no 9P |
-| **Linux 2.6.39.4 in the browser** | `/linux/?kernel=2.6`; `make linux-2.6-wasm-check` → 37.0M steps, BusyBox 1.38.0/math/133 applets, no DTB/`/v9fs` |
+| **Linux 2.6.39.4 boots on the Rust CPU** | `make linux-2.6-build` then `make linux-2.6-check`; pre-DT ATAGS boot, 128 MiB, shared BusyBox 1.38.0 (musl EABI, 133 applets), 38.0M native steps, `/v9fs` via backported virtio-mmio |
+| **Linux 2.6.39.4 in the browser** | `/linux/?kernel=2.6`; `make linux-2.6-wasm-check` → 40.0M steps, BusyBox 1.38.0/math/133 applets, 9P `/v9fs`, no DTB |
 | **Resizable browser console** | `/linux/` Size selector (80×24, 100×30, 132×43, portrait 60×40/80×50) + `stty` sync + Fit scaling; see `results/2026-12-12-linux-console-sizes.md` |
 | **Mobile console input** | tap-to-focus hidden native input + compact key bar (`Esc`/`Tab`/sticky Ctrl/Alt/arrows/Ctrl-C/D/Z/Paste); headless touch checks 24/24 + 6/6 |
 | **Rust virtio-9p + `/v9fs`** | `make rust-9p-check` mounts a host share, reads a host file, writes from the guest, and verifies host sync |
