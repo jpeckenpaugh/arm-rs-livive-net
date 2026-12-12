@@ -32,17 +32,22 @@ appliance on the Rust CPU and play UMPIRE, Chess, Minesweeper, and six more.
   and sysreg devices from `ldlt-arm-devs`; every intentional JS patch is enumerated in
   [`docs/fork-delta.md`](docs/fork-delta.md) and guarded by `make fork-delta`.
 - **Linux boots on the Rust CPU.** Stock Linux 3.10.29 reaches `~ #` in about
-  0.4 s; Linux 3.19.8 and 4.19.325 boot the same core with 64 MiB, and
-  Linux 5.15.227 with 128 MiB, using a musl-static BusyBox 1.38.0 (133 applets:
-  `vi`, `less`, `clear`, `top`, `sed`, `awk`, `wget`, `nc`, …). All four mount
-  a host directory over virtio-9p at `/v9fs`; the full 46-check guest suite
-  runs on the 3.10 boot.
-- **Linux in the browser.** `/linux/` boots 3.19.8, 4.19.325, or 5.15.227 on
-  the same A32 core compiled to wasm32, attaches the `lterm` VT100 console to
-  `ttyAMA0`, and exposes a read-only `ArchiveFs` at `/v9fs` (packed from
-  `share/`, with a two-file `DemoFs` fallback). Header selectors switch
-  kernels and terminal sizes (80×24, 100×30, 132×43, and portrait
-  60×40/80×50); **Fit** scales the canvas to the viewport.
+  0.4 s. Linux 2.6.39.4, 3.19.8, 4.19.325, 5.15.227 and 6.19.14 boot the same
+  core; 2.6 is pre-device-tree and uses ATAGS, 3.19/4.19 run with 64 MiB,
+  and 5.15/6.19 with 128 MiB. The 3.19+ kernels use a musl-static BusyBox
+  1.38.0 (133 applets: `vi`, `less`, `clear`, `top`, `sed`, `awk`, `wget`,
+  `nc`, …); 2.6 uses the stock OABI/FPA BusyBox 1.20.2 rootfs. All except 2.6
+  mount a host directory over virtio-9p at `/v9fs`; the full 46-check guest
+  suite runs on the 3.10 boot.
+- **Linux in the browser.** `/linux/` boots 2.6.39.4, 3.19.8, 4.19.325,
+  5.15.227, or 6.19.14 on the same A32 core compiled to wasm32, attaches the
+  `lterm` VT100 console to `ttyAMA0`, and (except on 2.6) exposes a read-only
+  `ArchiveFs` at `/v9fs` (packed from `share/`, with a two-file `DemoFs`
+  fallback). Header selectors switch kernels and terminal sizes (80×24,
+  100×30, 132×43, and portrait 60×40/80×50); **Fit** scales the canvas to the
+  viewport. On touch devices,
+  tapping the terminal opens the native keyboard, and a compact key bar adds
+  `Esc`/`Tab`/`Ctrl`/`Alt`/arrows and `Ctrl-C`/`Ctrl-D`/`Ctrl-Z`.
 - **Nine-game appliance.** A freestanding ARM menu serves UMPIRE, Checkers,
   Theseus, Lokarta, Chess, Minesweeper, Colour Cube, Byte-Y-Mice, and Lokarta:
   World Maker, with 1P autopilot and 2P TCP or shared-folder referees.
@@ -67,6 +72,10 @@ make linux-4.19-build # build Linux 4.19.325 (reuses the 3.19 rootfs)
 make linux-4.19-check # scripted 4.19.325 boot on the Rust CPU
 make linux-5.15-build # build Linux 5.15.227 (128 MiB guest)
 make linux-5.15-check # scripted 5.15.227 boot on the Rust CPU
+make linux-6.19-build # build Linux 6.19.14 (GCC 10 container, 128 MiB)
+make linux-6.19-check # scripted 6.19.14 boot on the Rust CPU
+make linux-2.6-build  # build Linux 2.6.39.4 (ATAGS, 128 MiB)
+make linux-2.6-check  # scripted 2.6.39.4 boot on the Rust CPU
 node misc/headless.js # boot the stock image headlessly on the JS core
 ```
 
@@ -79,6 +88,8 @@ make linux-wasm       # build the console + all kernels into web/linux/
 make linux-wasm-check # headless 3.19 browser-console boot gate
 make linux-4.19-wasm-check # headless 4.19 browser-console boot gate
 make linux-5.15-wasm-check # headless 5.15 browser-console boot gate
+make linux-6.19-wasm-check # headless 6.19 browser-console boot gate
+make linux-2.6-wasm-check  # headless 2.6 ATAGS browser-console boot gate
 make gpu-frame-check  # 128×128 ARM guest framebuffer hash (B28d)
 node scripts/gpu-demo-browser-check.mjs  # headless Chrome: both /gpu.html canvases
 ```
@@ -89,8 +100,8 @@ The live site has four pages: the terminal appliance at `/`, the
 [Linux console](web/linux/index.html) at `/linux/`. The GPU demo places
 the real ARM guest's 128×128 syscall-400 frame next to the separately
 published Human-in-the-Loop 320×320 host GLES sidecar, with both hashes
-visible. The Linux page boots 3.19.8, 4.19.325, or 5.15.227 (header
-selector) with `lterm` on `ttyAMA0`.
+visible. The Linux page boots 2.6.39.4, 3.19.8, 4.19.325, 5.15.227, or
+6.19.14 (header selector) with `lterm` on `ttyAMA0`.
 
 ## Documentation
 

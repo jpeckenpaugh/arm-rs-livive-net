@@ -1,4 +1,4 @@
-// Linux (3.19.8, 4.19.325, or 5.15.227) on the Rust A32 core, compiled to wasm32.
+// Linux (2.6.39.4, 3.19.8, 4.19.325, 5.15.227, or 6.19.14) on the Rust A32 core, compiled to wasm32.
 //
 // The wasm module owns the whole machine (128 MiB machine, PL011, SP804, GIC) and
 // the Lodolite terminal. This file only:
@@ -9,6 +9,13 @@
 //   5. resizes the terminal grid (with guest stty sync) and fits the canvas.
 
 const KERNELS = {
+  "2.6": {
+    label: "2.6.39.4",
+    image: "Image-2.6.39.4.gz",
+    initramfs: "initramfs-2.6.39.4.cpio.gz",
+    initramfsBase: 0x01000000,
+    mode: "atags",
+  },
   "3.19": {
     label: "3.19.8",
     image: "Image-3.19.8.gz",
@@ -30,6 +37,13 @@ const KERNELS = {
     initramfs: "initramfs-5.15.227.cpio.gz",
     initramfsBase: 0x01000000,
   },
+  "6.19": {
+    label: "6.19.14",
+    image: "Image-6.19.14.gz",
+    dtb: "vexpress-armjs-6.19.dtb",
+    initramfs: "initramfs-6.19.14.cpio.gz",
+    initramfsBase: 0x01000000,
+  },
 };
 
 const DEFAULT_KERNEL = "3.19";
@@ -38,11 +52,17 @@ const requestedKernel = new URLSearchParams(location.search).get("kernel");
 const KERNEL_KEY = hasKernel(requestedKernel) ? requestedKernel : DEFAULT_KERNEL;
 const KERNEL = KERNELS[KERNEL_KEY];
 
-const ASSETS = [
-  { file: KERNEL.dtb, kind: 0, label: "DTB" },
-  { file: KERNEL.image, kind: 1, label: "kernel", gunzip: true },
-  { file: KERNEL.initramfs, kind: 2, label: "initramfs" },
-];
+const ASSETS =
+  KERNEL.mode === "atags"
+    ? [
+        { file: KERNEL.image, kind: 1, label: "kernel", gunzip: true },
+        { file: KERNEL.initramfs, kind: 2, label: "initramfs" },
+      ]
+    : [
+        { file: KERNEL.dtb, kind: 0, label: "DTB" },
+        { file: KERNEL.image, kind: 1, label: "kernel", gunzip: true },
+        { file: KERNEL.initramfs, kind: 2, label: "initramfs" },
+      ];
 
 // Terminal viewport choices. The wasm terminal is compiled for 132x50 max.
 const SIZES = {
@@ -96,6 +116,9 @@ const versionEl = document.getElementById("version");
 const stage = document.getElementById("stage");
 const sizeSelect = document.getElementById("size");
 const fitToggle = document.getElementById("fit");
+const terminalInput = document.getElementById("terminal-input");
+const keyBar = document.getElementById("keybar");
+const keysButton = document.getElementById("keys");
 
 // Reflect the selected kernel in the title, heading, and selector.
 document.title = `Linux ${KERNEL.label} on arm-rs (wasm32)`;
@@ -119,7 +142,7 @@ if (sizeSelect) {
     setTerminalSize(key);
     store("armrs-linux-size", key);
     updateQuery();
-    canvas.focus();
+    focusTerminal();
   });
 }
 
@@ -130,7 +153,7 @@ if (fitToggle) {
     store("armrs-linux-fit", fit ? "1" : "0");
     updateQuery();
     applyFit();
-    canvas.focus();
+    focusTerminal();
   });
 }
 
@@ -164,15 +187,274 @@ const IDLE_STEP = 250_000;
 const IDLE_DELAY_MS = 250;
 
 reloadButton.addEventListener("click", () => location.reload());
-canvas.addEventListener("focus", () => {
-  focused = true;
-  hintEl.classList.add("hidden");
-});
-canvas.addEventListener("blur", () => {
-  focused = false;
-  hintEl.classList.remove("hidden");
-});
-canvas.addEventListener("pointerdown", () => canvas.focus());
+
+// --- Terminal focus and mobile keyboard input ------------------------------
+// A canvas cannot summon a soft keyboard, so keyboard focus lives in the
+// invisible #terminal-input while the canvas stays the visible terminal.
+// Physical keyboards keep working because the input forwards every byte to the
+// same send() path as the window fallback handler.
+const mods = { ctrl: false, alt: false };
+let composing = false;
+let pendingComposition = null;
+let lastBarPressAt = 0;
+
+function focusTerminal() {
+  if (!terminalInput) {
+    canvas.focus();
+    return;
+  }
+  try {
+    terminalInput.focus({ preventScroll: true });
+  } catch {
+    terminalInput.focus();
+  }
+}
+
+function syncFocusUI() {
+  focused =
+    document.activeElement === terminalInput || document.activeElement === canvas;
+  hintEl.classList.toggle("hidden", focused);
+}
+
+canvas.addEventListener("focus", syncFocusUI);
+canvas.addEventListener("blur", syncFocusUI);
+// Focus synchronously inside the gesture so iOS opens the soft keyboard.
+canvas.addEventListener("pointerdown", () => focusTerminal());
+canvas.addEventListener("click", () => focusTerminal());
+
+function renderModifiers() {
+  if (!keyBar) return;
+  for (const name of ["ctrl", "alt"]) {
+    const button = keyBar.querySelector(`button[data-sticky="${name}"]`);
+    if (button) button.setAttribute("aria-pressed", String(mods[name]));
+  }
+}
+
+function clearModifiers() {
+  if (!mods.ctrl && !mods.alt) return;
+  mods.ctrl = false;
+  mods.alt = false;
+  renderModifiers();
+}
+
+function prefixEsc(bytes) {
+  const out = new Uint8Array(bytes.length + 1);
+  out[0] = 0x1b;
+  out.set(bytes, 1);
+  return out;
+}
+
+function encodeKeyWithModifiers(bytes) {
+  let out = bytes;
+  if (mods.ctrl && out.length === 1 && out[0] >= 0x20 && out[0] <= 0x7e) {
+    const code = String.fromCharCode(out[0]).toUpperCase().charCodeAt(0);
+    if (code >= 0x40 && code <= 0x5f) {
+      out = Uint8Array.of(code === 0x40 ? 0x00 : code - 0x40);
+    }
+  }
+  if (mods.alt) out = prefixEsc(out);
+  clearModifiers();
+  return out;
+}
+
+function encodeTextWithModifiers(text) {
+  let bytes = encoder.encode(text);
+  if (mods.ctrl && text.length === 1) {
+    const code = text.toUpperCase().charCodeAt(0);
+    if (code >= 0x40 && code <= 0x5f) {
+      bytes = Uint8Array.of(code === 0x40 ? 0x00 : code - 0x40);
+    } else if (text === " ") {
+      bytes = Uint8Array.of(0x00);
+    }
+  }
+  if (mods.alt) bytes = prefixEsc(bytes);
+  clearModifiers();
+  return bytes;
+}
+
+const KEYBAR_BYTES = {
+  esc: Uint8Array.of(0x1b),
+  tab: Uint8Array.of(0x09),
+  left: encoder.encode("\x1b[D"),
+  up: encoder.encode("\x1b[A"),
+  down: encoder.encode("\x1b[B"),
+  right: encoder.encode("\x1b[C"),
+  "ctrl-c": Uint8Array.of(0x03),
+  "ctrl-d": Uint8Array.of(0x04),
+  "ctrl-z": Uint8Array.of(0x1a),
+};
+
+function pasteText(text) {
+  if (!running || !wasm || !text) return;
+  const bytes = encoder.encode(text);
+  const cap = wasm.scratch_cap();
+  const trimmed = bytes.length > cap ? bytes.subarray(0, cap) : bytes;
+  bytesView(wasm.scratch_ptr(), trimmed.length).set(trimmed);
+  wasm.term_paste(trimmed.length);
+  lastInputAt = performance.now();
+  wake();
+}
+
+async function pasteFromClipboard() {
+  if (!running) return;
+  try {
+    const text = await navigator.clipboard.readText();
+    pasteText(text);
+  } catch {
+    // No clipboard permission: leave the field focused so the OS paste
+    // affordance can be used instead.
+    focusTerminal();
+  }
+}
+
+function pressBarButton(button) {
+  if (!running) return;
+  const sticky = button.dataset.sticky;
+  if (sticky) {
+    mods[sticky] = !mods[sticky];
+    renderModifiers();
+    return;
+  }
+  if (button.dataset.action === "paste") {
+    pasteFromClipboard();
+    return;
+  }
+  const bytes = KEYBAR_BYTES[button.dataset.key];
+  if (bytes) send(encodeKeyWithModifiers(bytes));
+}
+
+function onTerminalKeydown(event) {
+  if (!running || composing || event.isComposing) return;
+  // Printable text goes through the `input` event, which also covers IME and
+  // soft keyboards that report `Unidentified` in keydown.
+  if (event.key.length === 1 && !event.ctrlKey && !event.altKey && !event.metaKey) {
+    return;
+  }
+  const bytes = keyToBytes(event);
+  if (!bytes) return;
+  event.preventDefault();
+  send(encodeKeyWithModifiers(bytes));
+}
+
+function onTerminalBeforeInput(event) {
+  if (!running || composing || event.isComposing) return;
+  if (event.inputType === "deleteContentBackward") {
+    event.preventDefault();
+    send(Uint8Array.of(0x7f));
+    clearModifiers();
+  } else if (
+    event.inputType === "insertLineBreak" ||
+    event.inputType === "insertParagraph"
+  ) {
+    event.preventDefault();
+    send(encodeKeyWithModifiers(Uint8Array.of(0x0d)));
+  }
+}
+
+function onTerminalInput(event) {
+  if (!running) return;
+  if (composing || event.isComposing) return;
+  if (!terminalInput) return;
+  const text = event.data ?? terminalInput.value;
+  terminalInput.value = "";
+  if (!text) return;
+  if (pendingComposition) {
+    const match =
+      pendingComposition.text === text &&
+      performance.now() - pendingComposition.at < 500;
+    pendingComposition = null;
+    if (match) return; // already sent from compositionend
+  }
+  send(encodeTextWithModifiers(text));
+}
+
+function onCompositionStart() {
+  composing = true;
+}
+
+function onCompositionEnd(event) {
+  composing = false;
+  if (!running || !terminalInput) return;
+  const text = event.data || terminalInput.value;
+  terminalInput.value = "";
+  if (!text) return;
+  // Browsers differ on whether a final `input` event follows compositionend;
+  // remember what we sent and swallow an identical follow-up.
+  pendingComposition = { text, at: performance.now() };
+  send(encodeTextWithModifiers(text));
+}
+
+if (terminalInput) {
+  terminalInput.addEventListener("focus", () => {
+    syncFocusUI();
+    try {
+      stage.scrollIntoView({ block: "nearest" });
+    } catch {
+      // older browsers: not fatal
+    }
+  });
+  terminalInput.addEventListener("blur", syncFocusUI);
+  terminalInput.addEventListener("keydown", onTerminalKeydown);
+  terminalInput.addEventListener("beforeinput", onTerminalBeforeInput);
+  terminalInput.addEventListener("input", onTerminalInput);
+  terminalInput.addEventListener("compositionstart", onCompositionStart);
+  terminalInput.addEventListener("compositionend", onCompositionEnd);
+}
+
+// The key bar must never take focus from the hidden input: act on pointerdown
+// with preventDefault, and keep a click handler for keyboard activation.
+if (keyBar) {
+  keyBar.addEventListener("mousedown", (event) => {
+    if (event.target.closest("button")) event.preventDefault();
+  });
+  keyBar.addEventListener("pointerdown", (event) => {
+    const button = event.target.closest("button");
+    if (!button) return;
+    event.preventDefault();
+    lastBarPressAt = performance.now();
+    pressBarButton(button);
+    if (document.activeElement !== terminalInput) focusTerminal();
+  });
+  keyBar.addEventListener("click", (event) => {
+    const button = event.target.closest("button");
+    if (!button) return;
+    // detail === 0 means keyboard activation (Enter/Space on the button).
+    if (event.detail === 0 && performance.now() - lastBarPressAt > 500) {
+      pressBarButton(button);
+    }
+  });
+  renderModifiers();
+}
+
+// Show the compact key bar on touch devices by default; desktop users can
+// reveal it with the Keys button and the choice is remembered.
+const coarsePointer =
+  (typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches) ||
+  navigator.maxTouchPoints > 0;
+const savedKeys = stored("armrs-linux-keys", null);
+let keysVisible = savedKeys === null ? coarsePointer : savedKeys === "1";
+
+function applyKeysVisibility() {
+  if (keyBar) keyBar.hidden = !keysVisible;
+  if (keysButton) keysButton.setAttribute("aria-pressed", String(keysVisible));
+}
+
+function toggleKeys() {
+  keysVisible = !keysVisible;
+  store("armrs-linux-keys", keysVisible ? "1" : "0");
+  applyKeysVisibility();
+}
+
+if (keysButton) {
+  keysButton.addEventListener("pointerdown", (event) => {
+    event.preventDefault();
+    toggleKeys();
+  });
+  keysButton.addEventListener("click", (event) => {
+    if (event.detail === 0) toggleKeys();
+  });
+}
+applyKeysVisibility();
 
 function updateQuery() {
   const url = new URL(location.href);
@@ -291,7 +573,7 @@ function bytesView(ptr, len) {
 
 async function boot() {
   setStatus("loading machine…");
-  const wasmBytes = await fetchBytes("./linux-machine.wasm?v=20261213b", "wasm");
+  const wasmBytes = await fetchBytes("./linux-machine.wasm?v=20261213d", "wasm");
   const { instance } = await WebAssembly.instantiate(wasmBytes, {});
   wasm = instance.exports;
   mem = wasm.memory;
@@ -327,14 +609,18 @@ async function boot() {
       throw new Error(`${asset.label} is ${bytes.length} bytes (cap ${assetCap})`);
     }
     bytesView(assetPtr, bytes.length).set(bytes);
-    const rc = wasm.linux_load(asset.kind, bytes.length);
+    const load = KERNEL.mode === "atags" ? wasm.linux_load_atags : wasm.linux_load;
+    if (typeof load !== "function") {
+      throw new Error("wasm module does not support this boot mode");
+    }
+    const rc = load(asset.kind, bytes.length);
     if (rc !== 0) throw new Error(`${asset.label}: linux_load returned ${rc}`);
   }
 
   // Optional: a packed copy of the host share/ directory.  The local
   // `make linux-wasm` writes web/linux/v9fs.bin; a deployed build without it
   // keeps the built-in DemoFs (README + hello.txt).
-  if (typeof wasm.linux_share_cap === "function") {
+  if (KERNEL.mode !== "atags" && typeof wasm.linux_share_cap === "function") {
     try {
       setStatus("loading /v9fs…");
       const bytes = await fetchBytes("./v9fs.bin", "v9fs");
@@ -350,7 +636,7 @@ async function boot() {
     }
   }
 
-  const rc = wasm.linux_boot();
+  const rc = KERNEL.mode === "atags" ? wasm.linux_boot_atags() : wasm.linux_boot();
   if (rc !== 0) throw new Error(`linux_boot returned ${rc}`);
 
   canvas.focus();
@@ -529,24 +815,33 @@ function keyToBytes(event) {
 
 window.addEventListener("keydown", (event) => {
   if (!running) return;
-  if (event.target instanceof HTMLInputElement) return;
+  // The hidden terminal input owns its own key path; the header controls keep
+  // their native keyboard behavior (Tab navigation, Space/Enter activation).
+  if (
+    event.target instanceof HTMLInputElement ||
+    event.target instanceof HTMLTextAreaElement ||
+    event.target instanceof HTMLButtonElement ||
+    event.target instanceof HTMLSelectElement
+  ) {
+    return;
+  }
   const bytes = keyToBytes(event);
   if (!bytes) return;
   event.preventDefault();
-  if (!focused && event.target !== canvas) canvas.focus();
+  if (document.activeElement !== canvas && document.activeElement !== terminalInput) {
+    focusTerminal();
+  }
   send(bytes);
 });
 
+// Works for paste on the canvas, the hidden input, and anywhere else on the
+// page. The input is empty after every keystroke, so no duplicate insertion.
 window.addEventListener("paste", (event) => {
   if (!running) return;
   const text = event.clipboardData?.getData("text");
   if (!text) return;
   event.preventDefault();
-  const bytes = encoder.encode(text);
-  const cap = wasm.scratch_cap();
-  const trimmed = bytes.length > cap ? bytes.subarray(0, cap) : bytes;
-  bytesView(wasm.scratch_ptr(), trimmed.length).set(trimmed);
-  wasm.term_paste(trimmed.length);
+  pasteText(text);
 });
 
 boot().catch((error) => {

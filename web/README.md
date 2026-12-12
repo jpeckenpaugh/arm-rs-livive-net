@@ -62,13 +62,14 @@ click **Take control** to return to manual play.
 ## Linux console
 
 `/linux/` boots a real Linux + BusyBox 1.38.0 image on the same Rust A32 core
-compiled to wasm32. The header selector chooses **3.19.8** (default),
-**4.19.325**, or **5.15.227**; the page switches the asset set and initramfs
-load address (`0x00800000` vs `0x01000000`). `rust/arm-linux-wasm` links the
-machine and the Lodolite terminal (`lterm`) into one module; the page only
-schedules `linux_run` slices, maps keys, and blits the framebuffer. Kernels are
-served gzipped (`Image-3.19.8.gz`, `Image-4.19.325.gz`,
-`Image-5.15.227.gz`) and decompressed with `DecompressionStream`.
+compiled to wasm32. The header selector chooses **2.6.39.4**, **3.19.8**
+(default), **4.19.325**, **5.15.227**, or **6.19.14**; the page switches the
+asset set and initramfs load address (`0x00800000` vs `0x01000000`). 2.6 is
+pre-device-tree: it boots from ATAGS with no DTB, and has no 9P/virtio.
+`rust/arm-linux-wasm` links the machine and the Lodolite terminal (`lterm`)
+into one module; the page only schedules `linux_run` slices, maps keys, and
+blits the framebuffer. Kernels are served gzipped (`Image-*.gz`) and
+decompressed with `DecompressionStream`.
 
 The **Size** selector offers 80×24 (default), 100×30, 132×43, and the portrait
 60×40 and 80×50. It resizes the `lterm` grid and sends `stty cols/rows` so the
@@ -76,6 +77,11 @@ guest tty matches. **Fit** scales the canvas to the available viewport while
 keeping the intrinsic framebuffer resolution. The wasm terminal is compiled
 for 132×50; `.cargo/config.toml` gives the wasm machine an 8 MiB stack for the
 resize scratch grid.
+
+On touch devices, tapping the terminal focuses a hidden native input and opens
+the device keyboard. A compact **key bar** (toggle **Keys**) adds `Esc`, `Tab`,
+sticky `Ctrl`/`Alt`, arrows, `Ctrl-C`/`Ctrl-D`/`Ctrl-Z`, and `Paste`; the
+kernel/Size/Fit controls are unchanged.
 
 To make the browser `/v9fs` show the host `share/` directory, `make
 linux-wasm` packs it into `web/linux/v9fs.bin`. `linux.js` fetches that bundle
@@ -92,10 +98,12 @@ make linux-wasm
 make linux-wasm-check
 make linux-4.19-wasm-check
 make linux-5.15-wasm-check
+make linux-6.19-wasm-check
+make linux-2.6-wasm-check
 ```
 
-All three kernels' Images/DTBs/initramfs and `v9fs.bin` are committed under
-`web/linux/` for the Pages deploy. The app bar's terminal icon links here from
+All five kernels' Images/DTBs/initramfs and `v9fs.bin` are committed under
+`web/linux/` for the Pages deploy (2.6 has no DTB and skips `/v9fs`). The app bar's terminal icon links here from
 the root appliance.
 
 ## Build

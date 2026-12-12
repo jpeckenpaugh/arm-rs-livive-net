@@ -773,7 +773,7 @@ fn usage(program: &str) {
         "       {} --baremetal FILE [--input FILE] [--max-steps N]",
         program
     );
-    eprintln!("       {} --boot [--root DIR] [--9p DIR] [--max-steps N] [--trace-pc [N]] [--realtime] [--trace-irq] [--stop-at-shell]", program);
+    eprintln!("       {} --boot [--root DIR] [--9p DIR] [--max-steps N] [--trace-pc [N]] [--realtime] [--trace-irq] [--stop-at-shell] [--atags [--cmdline STR]]", program);
     eprintln!(
         "       {} --gpu-selftest | --gpu-selftest-negative",
         program
@@ -799,6 +799,8 @@ fn usage(program: &str) {
     eprintln!("  --realtime       boot mode: use a host clock instead of 1 us/instruction");
     eprintln!("  --trace-irq      boot mode: log each delivered IRQ (steps and pc)");
     eprintln!("  --stop-at-shell  boot mode: exit 0 as soon as the guest prints ~ #");
+    eprintln!("  --atags          boot mode: pre-device-tree kernel; ATAGS at 0x100, no DTB");
+    eprintln!("  --cmdline STR    boot mode: ATAGS command line (requires --atags)");
     eprintln!("  --9p DIR         boot mode: export DIR to the guest as /v9fs (tag armjs)");
     eprintln!("  --gpu-selftest   render the host-only 128x128 reference scene and exit");
     eprintln!("  --gpu-selftest-negative  corrupt one command; must exit non-zero");
@@ -812,6 +814,8 @@ fn main() -> ExitCode {
     let mut image_path: Option<PathBuf> = None;
     let mut initramfs_path: Option<PathBuf> = None;
     let mut initramfs_base: Option<u32> = None;
+    let mut atags = false;
+    let mut cmdline: Option<String> = None;
     let mut check = false;
     let mut boot_mode = false;
     let mut baremetal: Option<PathBuf> = None;
@@ -867,6 +871,14 @@ fn main() -> ExitCode {
                 }
             },
             "--boot" => boot_mode = true,
+            "--atags" => atags = true,
+            "--cmdline" => match args.next() {
+                Some(value) => cmdline = Some(value),
+                None => {
+                    eprintln!("arm-run: --cmdline needs a string");
+                    return ExitCode::from(EXIT_ERROR);
+                }
+            },
             "--gpu-selftest" => gpu_selftest = true,
             "--gpu-selftest-negative" => gpu_selftest_negative = true,
             "--baremetal" => match args.next() {
@@ -931,12 +943,22 @@ fn main() -> ExitCode {
             eprintln!("arm-run: --input is only valid with --baremetal");
             return ExitCode::from(EXIT_ERROR);
         }
+        if atags && dtb_path.is_some() {
+            eprintln!("arm-run: --atags and --dtb are mutually exclusive");
+            return ExitCode::from(EXIT_ERROR);
+        }
+        if cmdline.is_some() && !atags {
+            eprintln!("arm-run: --cmdline requires --atags");
+            return ExitCode::from(EXIT_ERROR);
+        }
         let options = boot::BootOptions {
             root,
             dtb: dtb_path,
             image: image_path,
             initramfs: initramfs_path,
             initramfs_base,
+            atags,
+            cmdline,
             max_steps: max_steps.unwrap_or(DEFAULT_BOOT_MAX_STEPS),
             trace_pc,
             realtime,
@@ -955,11 +977,13 @@ fn main() -> ExitCode {
         || image_path.is_some()
         || initramfs_path.is_some()
         || initramfs_base.is_some()
+        || atags
+        || cmdline.is_some()
     {
         eprintln!(
             "arm-run: boot-only options (--trace-pc, --realtime, --trace-irq, \
              --stop-at-shell, --9p, --image, --dtb, --initramfs, \
-             --initramfs-base) require --boot"
+             --initramfs-base, --atags, --cmdline) require --boot"
         );
         return ExitCode::from(EXIT_ERROR);
     }

@@ -5,7 +5,8 @@
 Run the arm-js guests headlessly, expose a host directory over 9P, and port
 the JavaScript components to Rust behind differential gates. The 9P server is
 Rust; `ldlt-arm-core` + `ldlt-arm-devs` boot Linux 3.10.29, 3.19.8, 4.19.325,
-and 5.15.227 on the Rust CPU, run the freestanding UMPIRE client bare-metal,
+5.15.227, and 6.19.14 (plus ATAGS-based 2.6.39.4) on the Rust CPU, run the
+freestanding UMPIRE client bare-metal,
 and drive the wasm32 game appliance and Linux console in the browser.
 
 ## Layers
@@ -106,11 +107,12 @@ against the JS core per step.
 
 - `--check` / default: load the boot blobs (image, initrd, DTB) and validate
   them without running Linux.
-- `--boot`: boot Linux 3.10.29, 3.19.8, 4.19.325, or 5.15.227 against
-  `arm-devs` (PL011, GIC, SP804, sysregs, virtio-9p). Use
+- `--boot`: boot Linux 3.10.29, 3.19.8, 4.19.325, 5.15.227, or 6.19.14
+  against `arm-devs` (PL011, GIC, SP804, sysregs, virtio-9p), or 2.6.39.4
+  with `--atags --cmdline ...` (pre-device-tree). Use
   `--image/--dtb/--initramfs` for non-3.10 names and `--initramfs-base` when
-  the initramfs is not at 8 MiB (4.19/5.15 use 16 MiB); `--stop-at-shell`
-  gates the prompt.
+  the initramfs is not at 8 MiB (4.19/5.15/6.19/2.6 use 16 MiB);
+  `--stop-at-shell` gates the prompt.
 - `--baremetal FILE [--input FILE]`: parse an ELF32 `PT_LOAD` image, zero BSS,
   set `SP`, and run it with a three-syscall shim (`read`/`write`/`exit_group`).
   This is how `share/umpire-play` runs on the Rust CPU (`make umpire-core`).
@@ -127,17 +129,21 @@ site is deployed from `web/` to <https://arm-rs.livive.net/> by
 
 `rust/arm-linux-wasm` is the Linux sibling: the same A32 core plus the VExpress
 machine and `lterm`, compiled into one wasm32 module. The machine is 128 MiB;
-3.19.8/4.19.325 DTBs declare 64 MiB and 5.15.227 declares 128 MiB. It streams
+3.19.8/4.19.325 DTBs declare 64 MiB and 5.15.227/6.19.14 declare 128 MiB; 2.6
+has no DTB and receives ATAGS. It streams
 `ttyAMA0` into the terminal and serves `/v9fs` from a packed `ArchiveFs`
 (`web/linux/v9fs.bin`) or the built-in `DemoFs`. The page's header selectors
 pick the kernel and the initramfs load address (`0x00800000` vs `0x01000000`),
 plus the terminal viewport (80×24, 100×30, 132×43, portrait 60×40/80×50).
 `term_resize` changes the `lterm` grid and the page sends `stty cols/rows` so
-the guest tty matches; **Fit** scales the canvas to the viewport. The wasm
+the guest tty matches; **Fit** scales the canvas to the viewport. On touch
+devices, tapping the canvas focuses a hidden native input for the OS keyboard,
+and a compact key bar supplies Esc/Tab/sticky Ctrl/Alt/arrows/Ctrl-C/D/Z. The wasm
 terminal is compiled for 132×50 and `.cargo/config.toml` gives wasm an 8 MiB
 stack for the resize scratch grid. `web/linux/` is the `/linux/` page;
 `make linux-wasm` stages all kernels and `make linux-wasm-check` /
-`make linux-4.19-wasm-check` / `make linux-5.15-wasm-check` boot them
+`make linux-4.19-wasm-check` / `make linux-5.15-wasm-check` /
+`make linux-6.19-wasm-check` / `make linux-2.6-wasm-check` boot them
 headlessly.
 
 ## Virtio detail that matters
@@ -275,14 +281,15 @@ needs the owner's `../lokarta` checkout for its oracle.
 ## Boot / teardown flow
 
 The JS boot path below and the Rust `arm-run --boot` path are both current.
-The Rust path boots 3.10, 3.19, 4.19, and 5.15 (4.19/5.15 place the
-initramfs at 16 MiB; 5.15 uses 128 MiB), and vectors SVC/abort traps back into
-the guest.
+The Rust path boots 3.10, 2.6, 3.19, 4.19, 5.15, and 6.19 (2.6 uses ATAGS;
+4.19/5.15/6.19 place the initramfs at 16 MiB; 5.15/6.19 use 128 MiB), and
+vectors SVC/abort traps back into the guest.
 
 1. `boot()` loads `Image-3.10.29` at `0x8000`, initrd at `0x800000`, DTB at
    `0x100`, sets `r2 = 0x100`, and starts the loop.
 2. `/init` mounts procfs and `mount -t 9p -o trans=virtio armjs /v9fs`
-   (3.19/4.19/5.15 add `version=9p2000.u`), then execs `sh`.
+   (3.19/4.19/5.15/6.19 add `version=9p2000.u`), then execs `sh`. 2.6 has no
+   9P/virtio, so `/v9fs` mount fails and the shell is the acceptance.
 3. The harness intercepts a bare `exit`/`logout` host-side and detaches
    cleanly; otherwise the guest would kill PID 1 (init is `sh`) and print a
    kernel panic.

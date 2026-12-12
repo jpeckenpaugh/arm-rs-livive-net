@@ -70,6 +70,15 @@ pub const DTB_BASE: u32 = 0x0000_0100;
 pub const IMAGE_BASE: u32 = 0x0000_8000;
 pub const INITRAMFS_BASE: u32 = 0x0080_0000;
 
+/// Pre-device-tree kernels (2.6) receive ATAGS at the ARM boot protocol
+/// parameter block address: `PLAT_PHYS_OFFSET + 0x100`, with the patched
+/// 2.6 board using physical 0.
+pub const ATAGS_BASE: u32 = 0x0000_0100;
+
+/// Default ATAGS command line.  2.6 has no device tree, so the console and
+/// memory size must be supplied here.
+const ATAGS_CMDLINE: &str = "console=ttyAMA0 mem=128M rdinit=/init";
+
 /// Versatile Express machine id (`arch/arm/tools/mach-types`).
 const MACHINE_ID: u32 = 2272;
 const DTB_MAGIC: u32 = 0xd00d_feed;
@@ -116,6 +125,11 @@ pub struct BootOptions {
     pub initramfs: Option<PathBuf>,
     /// Optional override for the initramfs load address.
     pub initramfs_base: Option<u32>,
+    /// Boot a pre-device-tree kernel: no DTB, ATAGS at [`ATAGS_BASE`] and
+    /// `r2` pointing at them.  The DTB blob is not loaded or validated.
+    pub atags: bool,
+    /// ATAGS command line (defaults to [`ATAGS_CMDLINE`]).
+    pub cmdline: Option<String>,
     pub max_steps: u64,
     pub trace_pc: Option<u64>,
     pub realtime: bool,
@@ -225,7 +239,13 @@ pub fn run(opts: &BootOptions) -> u8 {
         None => Machine::new(RAM_SIZE),
     };
 
+    let mut initrd_base = 0u32;
+    let mut initrd_len = 0u32;
     for spec in &BLOBS {
+        // ATAGS boot has no device tree.  (2.6 VExpress is a board file.)
+        if opts.atags && spec.label == "dtb" {
+            continue;
+        }
         let override_path = match spec.label {
             "dtb" => opts.dtb.as_ref(),
             "image" => opts.image.as_ref(),
@@ -260,6 +280,10 @@ pub fn run(opts: &BootOptions) -> u8 {
             );
             return EXIT_ERROR;
         }
+        if spec.label == "initramfs" {
+            initrd_base = base;
+            initrd_len = data.len() as u32;
+        }
         eprintln!(
             "arm-run: boot loaded {:<9} {:#010x}  {:>10} bytes",
             spec.label,
@@ -268,21 +292,45 @@ pub fn run(opts: &BootOptions) -> u8 {
         );
     }
 
-    // Sanity-check the DTB before handing its address to the kernel.
-    match machine.read_u32(DTB_BASE) {
-        Ok(word) if word.swap_bytes() == DTB_MAGIC => {}
-        Ok(word) => {
+    if opts.atags {
+        // Pre-device-tree boot: synthesize the ATAG list where the kernel
+        // expects its boot parameters and leave the DTB untouched.
+        let cmdline = opts.cmdline.as_deref().unwrap_or(ATAGS_CMDLINE);
+        let blob = build_atags(RAM_SIZE as u32, initrd_base, initrd_len, cmdline.as_bytes());
+        if let Err(trap) = machine.load(ATAGS_BASE, &blob) {
             eprintln!(
-                "arm-run: DTB magic at {:#010x} is {:#010x} (expected big-endian {:#010x})",
-                DTB_BASE,
-                word.swap_bytes(),
-                DTB_MAGIC
+                "arm-run: ATAGS at {:#010x} does not fit guest RAM ({})",
+                ATAGS_BASE,
+                trap.name()
             );
             return EXIT_ERROR;
         }
-        Err(trap) => {
-            eprintln!("arm-run: DTB load address is not mapped ({})", trap.name());
-            return EXIT_ERROR;
+        eprintln!(
+            "arm-run: boot ATAGS at {:#010x} ({} bytes): mem {} MiB, initrd {:#010x}+{}, cmdline {:?}",
+            ATAGS_BASE,
+            blob.len(),
+            RAM_SIZE / (1024 * 1024),
+            initrd_base,
+            initrd_len,
+            cmdline
+        );
+    } else {
+        // Sanity-check the DTB before handing its address to the kernel.
+        match machine.read_u32(DTB_BASE) {
+            Ok(word) if word.swap_bytes() == DTB_MAGIC => {}
+            Ok(word) => {
+                eprintln!(
+                    "arm-run: DTB magic at {:#010x} is {:#010x} (expected big-endian {:#010x})",
+                    DTB_BASE,
+                    word.swap_bytes(),
+                    DTB_MAGIC
+                );
+                return EXIT_ERROR;
+            }
+            Err(trap) => {
+                eprintln!("arm-run: DTB load address is not mapped ({})", trap.name());
+                return EXIT_ERROR;
+            }
         }
     }
 
@@ -290,7 +338,7 @@ pub fn run(opts: &BootOptions) -> u8 {
     // Linux ARM boot protocol: MMU off, SVC mode, IRQ/FIQ masked.
     cpu.regs[0] = 0;
     cpu.regs[1] = MACHINE_ID;
-    cpu.regs[2] = DTB_BASE;
+    cpu.regs[2] = if opts.atags { ATAGS_BASE } else { DTB_BASE };
     cpu.cpsr.mode = SVC_MODE;
     cpu.cpsr.i = true;
     cpu.cpsr.f = true;
@@ -304,10 +352,14 @@ pub fn run(opts: &BootOptions) -> u8 {
         format!("{} steps max", opts.max_steps)
     };
     eprintln!(
-        "arm-run: boot starting at pc {:#010x} (r1={}, dtb={:#010x}, {}, {})",
+        "arm-run: boot starting at pc {:#010x} (r1={}, {}, {}, {})",
         cpu.pc(),
         MACHINE_ID,
-        DTB_BASE,
+        if opts.atags {
+            format!("atags={:#010x}", ATAGS_BASE)
+        } else {
+            format!("dtb={:#010x}", DTB_BASE)
+        },
         step_limit,
         if opts.realtime {
             "realtime"
@@ -317,6 +369,65 @@ pub fn run(opts: &BootOptions) -> u8 {
     );
 
     run_loop(cpu, machine, opts)
+}
+
+/// ATAG tags from `arch/arm/include/asm/setup.h` (ARM boot protocol).
+/// Note the 2.6 numbering: `ATAG_INITRD` is 0x54410005 (deprecated) while
+/// `ATAG_INITRD2` is 0x54420005.
+const ATAG_NONE: u32 = 0x0000_0000;
+const ATAG_CORE: u32 = 0x5441_0001;
+const ATAG_MEM: u32 = 0x5441_0002;
+const ATAG_INITRD2: u32 = 0x5442_0005;
+const ATAG_CMDLINE: u32 = 0x5441_0009;
+
+fn push_atag_word(blob: &mut Vec<u8>, word: u32) {
+    blob.extend_from_slice(&word.to_le_bytes());
+}
+
+/// Append an ATAG header.  Note the on-wire order is **size, then tag**
+/// (`struct tag_header`), not tag then size.
+fn push_atag_header(blob: &mut Vec<u8>, size: u32, tag: u32) {
+    push_atag_word(blob, size);
+    push_atag_word(blob, tag);
+}
+
+/// Build a minimal ATAG list for a pre-device-tree kernel:
+/// CORE, MEM (start 0), CMDLINE, INITRD2 (when present), NONE.
+fn build_atags(ram_size: u32, initrd_base: u32, initrd_len: u32, cmdline: &[u8]) -> Vec<u8> {
+    let mut blob = Vec::with_capacity(256);
+
+    // ATAG_CORE: flags, pagesize, rootdev (all zero = defaults).
+    push_atag_header(&mut blob, 5, ATAG_CORE);
+    push_atag_word(&mut blob, 0);
+    push_atag_word(&mut blob, 0);
+    push_atag_word(&mut blob, 0);
+
+    // ATAG_MEM: the emulator maps RAM at physical 0.
+    push_atag_header(&mut blob, 4, ATAG_MEM);
+    push_atag_word(&mut blob, ram_size);
+    push_atag_word(&mut blob, 0);
+
+    // ATAG_INITRD2: compressed ramdisk start/size.
+    if initrd_len != 0 {
+        push_atag_header(&mut blob, 4, ATAG_INITRD2);
+        push_atag_word(&mut blob, initrd_base);
+        push_atag_word(&mut blob, initrd_len);
+    }
+
+    // ATAG_CMDLINE: header + NUL-terminated data, padded to a word.
+    let data_words = (cmdline.len() + 1).div_ceil(4);
+    push_atag_header(&mut blob, 2 + data_words as u32, ATAG_CMDLINE);
+    let mut padded = cmdline.to_vec();
+    padded.push(0);
+    while padded.len() % 4 != 0 {
+        padded.push(0);
+    }
+    blob.extend_from_slice(&padded);
+
+    // ATAG_NONE terminates the list.
+    push_atag_header(&mut blob, 0, ATAG_NONE);
+
+    blob
 }
 
 fn run_loop(mut cpu: Cpu, mut machine: Machine, opts: &BootOptions) -> u8 {

@@ -34,6 +34,7 @@ def run(
     dtb: Path | None = None,
     initramfs: Path | None = None,
     initramfs_base: int | None = None,
+    max_steps: int | None = None,
     prompt: bytes = b"~ #",
 ) -> int:
     argv = [
@@ -58,6 +59,8 @@ def run(
         argv += ["--initramfs", str(initramfs)]
     if initramfs_base is not None:
         argv += ["--initramfs-base", str(initramfs_base)]
+    if max_steps is not None:
+        argv += ["--max-steps", str(max_steps)]
 
     env = dict(os.environ)
     env.setdefault("HEADLESS_DETERMINISTIC_TIME", "1")
@@ -159,6 +162,12 @@ def main() -> int:
         help="initramfs load address (default: arm-run's 0x00800000)",
     )
     parser.add_argument(
+        "--max-steps",
+        type=int,
+        default=None,
+        help="instruction cap (0 = unlimited; default: arm-run's 500M)",
+    )
+    parser.add_argument(
         "--prompt",
         default="~ #",
         help="guest shell prompt to wait for (default: '~ #')",
@@ -174,6 +183,7 @@ def main() -> int:
         dtb=args.dtb,
         initramfs=args.initramfs,
         initramfs_base=args.initramfs_base,
+        max_steps=args.max_steps,
         prompt=args.prompt.encode(),
     )
 

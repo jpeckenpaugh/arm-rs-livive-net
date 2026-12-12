@@ -47,7 +47,7 @@ clocksource.
 | Mutation negative control | `make mutation` → 18/20 killed; survivors are real coverage gaps |
 | Determinism envelope + leak control | `make determinism-envelope` (100k–2M identical); `make determinism-negative` (injected leak → red) |
 | Rust core | published `ldlt-arm-core` 0.1.2 (ARMv7 ID registers + barrier options); `make arm-core-diff` → 22/22 micro-programs vs the JS CPU oracle |
-| Rust loader + boot | `make arm-run-check` validates the DTB and load ranges; `make rust-boot`, `make linux-3.19-check`, `make linux-4.19-check`, and `make linux-5.15-check` boot real kernels to `~ #` |
+| Rust loader + boot | `make arm-run-check` validates the DTB and load ranges; `make rust-boot`, `make linux-2.6-check`, `make linux-3.19-check`, `make linux-4.19-check`, `make linux-5.15-check`, and `make linux-6.19-check` boot real kernels to `~ #` |
 | **Bare-metal UMPIRE on the Rust core** | `make umpire-core-check` → 8/8 transcripts vs `qemu-arm`; `make umpire-core` plays the game interactively |
 | **Linux 3.10 boots on the Rust CPU** | `make rust-boot` → guest `~ #`; `make rust-boot-check` reaches the prompt, echoes a marker, and exits 0 (13,995,356 steps, ~0.4 s, deterministic) |
 | **Linux 3.19.8 boots on the Rust CPU** | `make linux-3.19-build` then `make linux-3.19-check`; pinned Debian stretch/GCC 6.3 kernel, musl-static BusyBox 1.38.0 (133 applets incl. `vi`, `less`, `clear`, `top`, `sed`, `awk`, `wget`, `nc`), 64 MiB RAM, gzip initramfs, `/v9fs` share, shell + marker |
@@ -55,12 +55,20 @@ clocksource.
 | **Linux 4.19.325 in the browser** | `/linux/?kernel=4.19` or the header selector; `make linux-4.19-wasm-check` → 94.0M steps, BusyBox/math/9P |
 | **Linux 5.15.227 boots on the Rust CPU** | `make linux-5.15-build` then `make linux-5.15-check`; 128 MiB guest, 9.62 MB Image at `0x8000`, initramfs at 16 MiB, `/v9fs`, 317.5M native steps |
 | **Linux 5.15.227 in the browser** | `/linux/?kernel=5.15`; `make linux-5.15-wasm-check` → 319.0M steps, BusyBox/math/9P |
+| **Linux 6.19.14 boots on the Rust CPU** | `make linux-6.19-build` then `make linux-6.19-check`; GCC 10 container, 128 MiB guest, 11.86 MB Image, initramfs at 16 MiB, `/v9fs`, 766.9M native steps |
+| **Linux 6.19.14 in the browser** | `/linux/?kernel=6.19`; `make linux-6.19-wasm-check` → 768.0M steps, BusyBox/math/9P, ~21 s |
+| **Linux 2.6.39.4 boots on the Rust CPU** | `make linux-2.6-build` then `make linux-2.6-check`; pre-DT ATAGS boot, 128 MiB, OABI/FPA BusyBox 1.20.2, 23.0M native steps, no 9P |
+| **Linux 2.6.39.4 in the browser** | `/linux/?kernel=2.6`; `make linux-2.6-wasm-check` → 24.0M steps, BusyBox 1.20.2/uname, no DTB/`/v9fs` |
 | **Resizable browser console** | `/linux/` Size selector (80×24, 100×30, 132×43, portrait 60×40/80×50) + `stty` sync + Fit scaling; see `results/2026-12-12-linux-console-sizes.md` |
+| **Mobile console input** | tap-to-focus hidden native input + compact key bar (`Esc`/`Tab`/sticky Ctrl/Alt/arrows/Ctrl-C/D/Z/Paste); headless touch checks 24/24 + 6/6 |
 | **Rust virtio-9p + `/v9fs`** | `make rust-9p-check` mounts a host share, reads a host file, writes from the guest, and verifies host sync |
 | **Full guest suite on the Rust appliance** | `make rust-eval` → **46/46** `RESULT ... PASS`, `/v9fs` host sync ok (~3 s) |
 
 Latest durable snapshots:
 
+- [`results/2026-12-12-linux-6.19.md`](results/2026-12-12-linux-6.19.md) — Linux 6.19.14 native + wasm, 128 MiB
+- [`results/2026-12-12-linux-2.6.md`](results/2026-12-12-linux-2.6.md) — Linux 2.6.39.4 native + wasm via ATAGS
+- [`results/2026-12-12-linux-mobile-input.md`](results/2026-12-12-linux-mobile-input.md) — touch keyboard + terminal key bar
 - [`results/2026-12-12-linux-5.15.md`](results/2026-12-12-linux-5.15.md) — Linux 5.15.227 native + wasm, 128 MiB
 - [`results/2026-12-12-linux-console-sizes.md`](results/2026-12-12-linux-console-sizes.md) — resizable/portrait console + Fit
 - [`results/2026-12-12-linux-4.19.md`](results/2026-12-12-linux-4.19.md) — Linux 4.19.325 native + wasm, dual-kernel selector

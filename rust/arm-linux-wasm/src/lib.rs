@@ -9,9 +9,11 @@
 //! ```text
 //! linux_asset_ptr()/linux_asset_cap()   staging buffer for one boot blob
 //! linux_load(kind, len)                 kind 0=dtb 1=image 2=initramfs
+//! linux_load_atags(kind, len)           image/initramfs only (no DTB)
 //! linux_set_initramfs_base(addr)        initramfs load address
-//!                                       (default 8 MiB; 4.19 uses 16 MiB)
+//!                                       (default 8 MiB; 4.19/2.6 use 16 MiB)
 //! linux_boot()                          apply the ARM Linux boot protocol
+//! linux_boot_atags()                    pre-2.6 style ATAGS boot (no DTB)
 //! linux_run(max_steps) -> status        0 budget, 3 fault
 //! linux_steps()/linux_pc()/linux_fault()
 //! scratch_ptr()/scratch_cap()           JS <-> wasm byte staging
@@ -72,6 +74,11 @@ const FB_H: usize = ROWS * 10 * SCALE;
 
 const DTB_BASE: u32 = 0x0000_0100;
 const IMAGE_BASE: u32 = 0x0000_8000;
+/// Pre-device-tree kernels (2.6) receive ATAGS at the ARM boot protocol
+/// parameter block address.  `PLAT_PHYS_OFFSET` is patched to 0, so this is
+/// `0x100` exactly as in `arm-run`.
+const ATAGS_BASE: u32 = 0x0000_0100;
+const ATAGS_CMDLINE: &[u8] = b"console=ttyAMA0 mem=128M rdinit=/init";
 /// Default initramfs load address for the 3.19 kernel. The JS can move it with
 /// `linux_set_initramfs_base` (4.19 uses 0x0100_0000).
 const INITRAMFS_BASE_DEFAULT: u32 = 0x0080_0000;
@@ -140,6 +147,8 @@ static mut FB: [u32; FB_W * FB_H] = [0; FB_W * FB_H];
 static mut TERM: Term = Terminal::new();
 
 static INITRAMFS_BASE: AtomicU32 = AtomicU32::new(INITRAMFS_BASE_DEFAULT);
+/// Length of the most recently loaded initramfs, needed for `ATAG_INITRD2`.
+static INITRAMFS_LEN: AtomicU32 = AtomicU32::new(0);
 
 static mut MACHINE: Option<Machine> = None;
 static mut CPU: Cpu = Cpu::new();
@@ -305,7 +314,21 @@ pub extern "C" fn linux_load(kind: u32, len: u32) -> i32 {
     if machine().load(base, data).is_err() {
         return -3;
     }
+    if kind == ASSET_INITRAMFS {
+        INITRAMFS_LEN.store(len as u32, Ordering::Relaxed);
+    }
     0
+}
+
+/// ATAGS sibling of [`linux_load`] for pre-device-tree kernels: the image and
+/// initramfs load exactly as before, but kind 0 (DTB) is rejected because
+/// 2.6 has no device tree.
+#[no_mangle]
+pub extern "C" fn linux_load_atags(kind: u32, len: u32) -> i32 {
+    match kind {
+        ASSET_IMAGE | ASSET_INITRAMFS => linux_load(kind, len),
+        _ => -1,
+    }
 }
 
 /// Apply the ARM Linux boot protocol and reset the CPU.
@@ -316,7 +339,29 @@ pub extern "C" fn linux_boot() -> i32 {
         Ok(word) if word.swap_bytes() == DTB_MAGIC => {}
         _ => return -2,
     }
+    start_cpu(false)
+}
 
+/// Boot a pre-device-tree kernel: synthesize `ATAG_CORE`, `ATAG_MEM`,
+/// `ATAG_CMDLINE`, `ATAG_INITRD2` and `ATAG_NONE`, place them at
+/// [`ATAGS_BASE`], and set `r2` to them instead of a DTB.
+#[no_mangle]
+pub extern "C" fn linux_boot_atags() -> i32 {
+    let mut blob = [0u8; 256];
+    let len = build_atags(
+        RAM_SIZE as u32,
+        INITRAMFS_BASE.load(Ordering::Relaxed),
+        INITRAMFS_LEN.load(Ordering::Relaxed),
+        ATAGS_CMDLINE,
+        &mut blob,
+    );
+    if machine().load(ATAGS_BASE, &blob[..len]).is_err() {
+        return -3;
+    }
+    start_cpu(true)
+}
+
+fn start_cpu(atags: bool) -> i32 {
     unsafe {
         // Reuse the statically initialised terminal (a 132x50 `Terminal`
         // temporary is large enough to stress the wasm stack). The page
@@ -338,7 +383,7 @@ pub extern "C" fn linux_boot() -> i32 {
     *cpu = Cpu::new();
     cpu.regs[0] = 0;
     cpu.regs[1] = MACHINE_ID;
-    cpu.regs[2] = DTB_BASE;
+    cpu.regs[2] = if atags { ATAGS_BASE } else { DTB_BASE };
     cpu.cpsr.mode = SVC_MODE;
     cpu.cpsr.i = true;
     cpu.cpsr.f = true;
@@ -346,6 +391,73 @@ pub extern "C" fn linux_boot() -> i32 {
     cpu.vbar = 0;
     cpu.set_pc(IMAGE_BASE);
     0
+}
+
+// ATAG tag numbers from `arch/arm/include/asm/setup.h`.  In 2.6,
+// `ATAG_INITRD2` is 0x5442_0005 (0x5441_0005 is the deprecated one-shot
+// `ATAG_INITRD`, whose handler applies `__virt_to_phys` a second time).
+const ATAG_NONE: u32 = 0x0000_0000;
+const ATAG_CORE: u32 = 0x5441_0001;
+const ATAG_MEM: u32 = 0x5441_0002;
+const ATAG_INITRD2: u32 = 0x5442_0005;
+const ATAG_CMDLINE: u32 = 0x5441_0009;
+
+fn push_word(out: &mut [u8], pos: &mut usize, word: u32) {
+    out[*pos..*pos + 4].copy_from_slice(&word.to_le_bytes());
+    *pos += 4;
+}
+
+/// ATAG headers are `size` then `tag`, followed by payload words.
+fn push_header(out: &mut [u8], pos: &mut usize, size: u32, tag: u32) {
+    push_word(out, pos, size);
+    push_word(out, pos, tag);
+}
+
+/// Build the minimal ATAG list.  Returns the byte length written to `out`.
+fn build_atags(
+    ram_size: u32,
+    initrd_base: u32,
+    initrd_len: u32,
+    cmdline: &[u8],
+    out: &mut [u8],
+) -> usize {
+    let mut pos = 0usize;
+
+    // ATAG_CORE: flags, pagesize, rootdev.
+    push_header(out, &mut pos, 5, ATAG_CORE);
+    push_word(out, &mut pos, 0);
+    push_word(out, &mut pos, 0);
+    push_word(out, &mut pos, 0);
+
+    // ATAG_MEM: RAM starts at physical 0.
+    push_header(out, &mut pos, 4, ATAG_MEM);
+    push_word(out, &mut pos, ram_size);
+    push_word(out, &mut pos, 0);
+
+    // ATAG_INITRD2: compressed ramdisk start/size.
+    if initrd_len != 0 {
+        push_header(out, &mut pos, 4, ATAG_INITRD2);
+        push_word(out, &mut pos, initrd_base);
+        push_word(out, &mut pos, initrd_len);
+    }
+
+    // ATAG_CMDLINE: header + NUL-terminated data padded to a word.
+    let data_words = (cmdline.len() + 1).div_ceil(4);
+    push_header(out, &mut pos, 2 + data_words as u32, ATAG_CMDLINE);
+    for &byte in cmdline {
+        out[pos] = byte;
+        pos += 1;
+    }
+    out[pos] = 0;
+    pos += 1;
+    while pos % 4 != 0 {
+        out[pos] = 0;
+        pos += 1;
+    }
+
+    // ATAG_NONE terminates the list.
+    push_header(out, &mut pos, 0, ATAG_NONE);
+    pos
 }
 
 // ---------------------------------------------------------------------------

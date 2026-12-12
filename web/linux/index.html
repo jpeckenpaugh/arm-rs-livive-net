@@ -6,7 +6,7 @@
     <title>Linux on arm-rs (wasm32)</title>
     <meta
       name="description"
-      content="Linux 3.19.8, 4.19.325, or 5.15.227 booting on the Rust A32 core compiled to wasm32, with a Lodolite terminal attached to ttyAMA0."
+      content="Linux 2.6.39.4, 3.19.8, 4.19.325, 5.15.227, or 6.19.14 booting on the Rust A32 core compiled to wasm32, with a Lodolite terminal attached to ttyAMA0."
     />
     <style>
       :root {
@@ -129,6 +129,51 @@
       }
       #status.ready { color: var(--accent); }
       #fault { color: #f0686e; }
+
+      /* Invisible but focusable text field that summons the mobile soft
+         keyboard. Never display:none/visibility:hidden: those are not
+         focusable and iOS/Android will not open the keyboard. */
+      #terminal-input {
+        position: fixed;
+        left: 8px;
+        bottom: 8px;
+        width: 1px;
+        height: 1px;
+        margin: 0;
+        padding: 0;
+        border: 0;
+        outline: none;
+        opacity: 0;
+        background: transparent;
+        color: transparent;
+        caret-color: transparent;
+        font-size: 16px; /* prevents iOS zoom on focus */
+        pointer-events: none;
+      }
+      #keybar {
+        width: min(100%, 1040px);
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+      }
+      #keybar[hidden] { display: none; }
+      #keybar button {
+        min-width: 40px;
+        min-height: 32px;
+        padding: 4px 8px;
+        touch-action: manipulation;
+        user-select: none;
+        -webkit-user-select: none;
+        -webkit-touch-callout: none;
+      }
+      #keybar button[aria-pressed="true"],
+      #keys[aria-pressed="true"] {
+        border-color: var(--accent);
+        color: var(--accent);
+        background: #0f1c18;
+      }
     </style>
   </head>
   <body>
@@ -139,9 +184,11 @@
       <span class="spacer"></span>
       <label class="control">Kernel
         <select id="kernel" aria-label="Linux kernel version">
+          <option value="2.6">2.6.39.4</option>
           <option value="3.19">3.19.8</option>
           <option value="4.19">4.19.325</option>
           <option value="5.15">5.15.227</option>
+          <option value="6.19">6.19.14</option>
         </select>
       </label>
       <label class="control">Size
@@ -154,6 +201,7 @@
         </select>
       </label>
       <label class="control fit"><input type="checkbox" id="fit" /> Fit</label>
+      <button id="keys" type="button" aria-pressed="false" aria-controls="keybar">Keys</button>
       <button id="reload" type="button">Reboot</button>
     </header>
 
@@ -162,12 +210,40 @@
       <div id="hint">click the terminal, then type</div>
     </div>
 
+    <input
+      id="terminal-input"
+      type="text"
+      tabindex="-1"
+      autocomplete="off"
+      autocapitalize="off"
+      autocorrect="off"
+      spellcheck="false"
+      inputmode="text"
+      enterkeyhint="send"
+      aria-label="Terminal input"
+    />
+
+    <div id="keybar" role="toolbar" aria-label="Terminal keys" hidden>
+      <button type="button" data-key="esc" aria-label="Escape">Esc</button>
+      <button type="button" data-key="tab" aria-label="Tab">Tab</button>
+      <button type="button" data-sticky="ctrl" aria-pressed="false">Ctrl</button>
+      <button type="button" data-sticky="alt" aria-pressed="false">Alt</button>
+      <button type="button" data-key="left" aria-label="Left arrow">←</button>
+      <button type="button" data-key="up" aria-label="Up arrow">↑</button>
+      <button type="button" data-key="down" aria-label="Down arrow">↓</button>
+      <button type="button" data-key="right" aria-label="Right arrow">→</button>
+      <button type="button" data-key="ctrl-c" aria-label="Control C">Ctrl-C</button>
+      <button type="button" data-key="ctrl-d" aria-label="Control D">Ctrl-D</button>
+      <button type="button" data-key="ctrl-z" aria-label="Control Z">Ctrl-Z</button>
+      <button type="button" data-action="paste" aria-label="Paste clipboard">Paste</button>
+    </div>
+
     <footer>
       <span id="status" role="status">loading machine…</span>
       <span id="fault"></span>
       <span id="perf"></span>
     </footer>
 
-    <script type="module" src="./linux.js?v=20261213b"></script>
+    <script type="module" src="./linux.js?v=20261213d"></script>
   </body>
 </html>

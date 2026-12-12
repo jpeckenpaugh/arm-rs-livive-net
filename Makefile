@@ -40,7 +40,9 @@ GPU_HASH ?= 0x09bf7db223e17525
         linux-3.19-build linux-3.19-share linux-3.19-boot linux-3.19-check \
         linux-4.19-build linux-4.19-share linux-4.19-boot linux-4.19-check \
         linux-5.15-build linux-5.15-share linux-5.15-boot linux-5.15-check \
-        linux-wasm linux-wasm-check linux-wasm-serve linux-4.19-wasm-check linux-5.15-wasm-check \
+        linux-6.19-build linux-6.19-share linux-6.19-boot linux-6.19-check \
+        linux-2.6-build linux-2.6-boot linux-2.6-check linux-2.6-wasm-check \
+        linux-wasm linux-wasm-check linux-wasm-serve linux-4.19-wasm-check linux-5.15-wasm-check linux-6.19-wasm-check \
         web web-check game-core-test referee-test referee-selftest referee-check \
         referee-demo game-app game-app-check world-maker-check \
         gpu-protocol-test gpu-device-test gpu-selftest gpu-selftest-negative \
@@ -74,10 +76,18 @@ help:
 	  '  make linux-5.15-build  build Linux 5.15.227 with the pinned builder' \
 	  '  make linux-5.15-boot   boot 5.15.227 with $(SHARE) at /v9fs (unlimited)' \
 	  '  make linux-5.15-check  scripted 5.15.227 boot to the guest shell' \
+	  '  make linux-6.19-build  build Linux 6.19.14 with the pinned builder' \
+	  '  make linux-6.19-boot   boot 6.19.14 with $(SHARE) at /v9fs (unlimited)' \
+	  '  make linux-6.19-check  scripted 6.19.14 boot to the guest shell' \
+	  '  make linux-2.6-build   build Linux 2.6.39.4 (ATAGS, 128 MiB)' \
+	  '  make linux-2.6-boot    boot 2.6.39.4 natively (ATAGS, interactive)' \
+	  '  make linux-2.6-check   scripted 2.6.39.4 native shell gate' \
 	  '  make linux-wasm       build the browser console + all kernel assets' \
 	  '  make linux-wasm-check headless 3.19 browser-console boot gate' \
 	  '  make linux-4.19-wasm-check headless 4.19 browser-console boot gate' \
 	  '  make linux-5.15-wasm-check headless 5.15 browser-console boot gate' \
+	  '  make linux-6.19-wasm-check headless 6.19 browser-console boot gate' \
+	  '  make linux-2.6-wasm-check headless 2.6 ATAGS browser-console boot gate' \
 	  '  make linux-wasm-serve serve web/ at http://localhost:8080/linux/' \
 	  '  make instruction-census  decode census of a full boot to the guest shell (Docker-free)' \
 	  '  make mutation        mutation negative control (slow, diagnostic)' \
@@ -291,6 +301,56 @@ linux-5.15-check: linux-5.15-share
 	    --initramfs $(LINUX_515_INITRAMFS) \
 	    --initramfs-base $(LINUX_515_INITRAMFS_BASE) $(LINUX_515_9P_ARGS)
 
+# Linux 6.19.14: latest 6.x, same VExpress board and 128 MiB guest. VExpress
+# support lives in mach-versatile/Kconfig in 6.x.
+LINUX_619_DIR ?= build/linux-6.19
+LINUX_619_IMAGE ?= $(LINUX_619_DIR)/Image-6.19.14
+LINUX_619_DTB ?= $(LINUX_619_DIR)/vexpress-armjs-6.19.dtb
+LINUX_619_INITRAMFS ?= $(LINUX_619_DIR)/initramfs-6.19.14.cpio.gz
+LINUX_619_INITRAMFS_BASE ?= 0x01000000
+LINUX_619_SHARE ?= $(SHARE)
+LINUX_619_9P_ARGS ?= --9p $(LINUX_619_SHARE)
+LINUX_619_MAX_STEPS ?= 0
+
+linux-6.19-build:
+	./misc/linux-6.19/build.sh
+
+linux-6.19-share: linux-3.19-share
+
+linux-6.19-boot: linux-6.19-share
+	cargo run --release --quiet --manifest-path rust/arm-run/Cargo.toml -- \
+	    --boot --image $(LINUX_619_IMAGE) --dtb $(LINUX_619_DTB) \
+	    --initramfs $(LINUX_619_INITRAMFS) \
+	    --initramfs-base $(LINUX_619_INITRAMFS_BASE) \
+	    --max-steps $(LINUX_619_MAX_STEPS) $(LINUX_619_9P_ARGS) $(RUST_BOOT_ARGS)
+
+linux-6.19-check: linux-6.19-share
+	$(PYTHON) scripts/rust_boot_check.py --timeout $${RUST_BOOT_TIMEOUT:-300} \
+	    --image $(LINUX_619_IMAGE) --dtb $(LINUX_619_DTB) \
+	    --initramfs $(LINUX_619_INITRAMFS) \
+	    --initramfs-base $(LINUX_619_INITRAMFS_BASE) \
+	    --max-steps $(LINUX_619_MAX_STEPS) $(LINUX_619_9P_ARGS)
+
+# Linux 2.6.39.4: pre-device-tree, board files + ATAGS, 128 MiB. No 9P.
+LINUX_26_DIR ?= build/linux-2.6.39
+LINUX_26_IMAGE ?= $(LINUX_26_DIR)/Image-2.6.39.4
+LINUX_26_INITRAMFS ?= $(LINUX_26_DIR)/initramfs-2.6.39.4.cpio.gz
+LINUX_26_INITRAMFS_BASE ?= 0x01000000
+LINUX_26_CMDLINE ?= console=ttyAMA0 mem=128M rdinit=/init
+
+linux-2.6-build:
+	./misc/linux-2.6.39/build.sh
+
+linux-2.6-boot:
+	cargo run --release --quiet --manifest-path rust/arm-run/Cargo.toml -- \
+	    --boot --atags --image $(LINUX_26_IMAGE) \
+	    --initramfs $(LINUX_26_INITRAMFS) \
+	    --initramfs-base $(LINUX_26_INITRAMFS_BASE) \
+	    --cmdline "$(LINUX_26_CMDLINE)" --max-steps 0 $(RUST_BOOT_ARGS)
+
+linux-2.6-check:
+	./misc/linux-2.6.39/check.sh
+
 # Browser demo: the same 3.19 image booted by the wasm32 machine, with the
 # Lodolite terminal linked straight into the module's PL011. Artifacts are
 # staged in web/linux/ so the local server and the Pages deploy are identical.
@@ -317,6 +377,15 @@ linux-wasm:
 	    cp $(LINUX_515_DTB) $(LINUX_WASM_WEB)/vexpress-armjs-5.15.dtb; \
 	    cp $(LINUX_515_INITRAMFS) $(LINUX_WASM_WEB)/initramfs-5.15.227.cpio.gz; \
 	fi
+	@if [ -f "$(LINUX_619_IMAGE)" ]; then \
+	    gzip -9 -n -c $(LINUX_619_IMAGE) > $(LINUX_WASM_WEB)/Image-6.19.14.gz; \
+	    cp $(LINUX_619_DTB) $(LINUX_WASM_WEB)/vexpress-armjs-6.19.dtb; \
+	    cp $(LINUX_619_INITRAMFS) $(LINUX_WASM_WEB)/initramfs-6.19.14.cpio.gz; \
+	fi
+	@if [ -f "$(LINUX_26_IMAGE)" ]; then \
+	    gzip -9 -n -c $(LINUX_26_IMAGE) > $(LINUX_WASM_WEB)/Image-2.6.39.4.gz; \
+	    cp $(LINUX_26_INITRAMFS) $(LINUX_WASM_WEB)/initramfs-2.6.39.4.cpio.gz; \
+	fi
 	@if [ -d "$(LINUX_WASM_SHARE)" ]; then \
 	    python3 scripts/pack-v9fs.py --dir "$(LINUX_WASM_SHARE)" \
 	        --out "$(LINUX_WASM_WEB)/v9fs.bin"; \
@@ -332,6 +401,12 @@ linux-4.19-wasm-check: linux-wasm
 
 linux-5.15-wasm-check: linux-wasm
 	$(NODE) scripts/linux-wasm-check.mjs --dir $(LINUX_WASM_WEB) --kernel 5.15
+
+linux-6.19-wasm-check: linux-wasm
+	$(NODE) scripts/linux-wasm-check.mjs --dir $(LINUX_WASM_WEB) --kernel 6.19
+
+linux-2.6-wasm-check: linux-wasm
+	$(NODE) scripts/linux-wasm-check.mjs --dir $(LINUX_WASM_WEB) --kernel 2.6
 
 linux-wasm-serve: linux-wasm
 	python3 -m http.server $${LINUX_WASM_PORT:-8080} --directory web
