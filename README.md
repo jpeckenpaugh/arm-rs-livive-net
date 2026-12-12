@@ -70,7 +70,7 @@ Browser machine and headless checks:
 ```sh
 make web              # build the wasm32 machine and site assets
 make web-check        # run the wasm machine and appliance transcript checks
-make linux-wasm       # build the 3.19 browser console into web/linux/
+make linux-wasm       # build the console + both kernels into web/linux/
 make linux-wasm-check # headless 3.19 browser-console boot gate
 make linux-4.19-wasm-check # headless 4.19 browser-console boot gate
 make gpu-frame-check  # 128×128 ARM guest framebuffer hash (B28d)

@@ -71,10 +71,10 @@
 | B14 | 14 | 3 Browser/async | OPFS HostFs backend (Worker) | L | B13 | browser mounts `/v9fs`, reads/writes | queued |
 | B15 | 15 | 3 Browser/async | Save/restore on OPFS | M | B14 | save → reload → restore matches | queued |
 | B16 | 16 | 4 Rust core | `arm-core` skeleton: Bus/Trap/Host/memory/step | M | B03 | micro-program traces vs JS | **done** (`make arm-core-diff` 12/12 at B16; 22/22 after B17a) |
-| B17 | 17 | 4 Rust core | Data-processing/branch/load-store port | L | B16 | randomized traces match JS | sufficient for 3.10/3.19 boot; broader A32 coverage remains |
+| B17 | 17 | 4 Rust core | Data-processing/branch/load-store port | L | B16 | randomized traces match JS | sufficient for 3.10/3.19/4.19 boot; broader A32 coverage remains |
 | B18 | 18 | 4 Rust core | MMU/CP15 port | L | B17 | page-table/fault traces match JS | done for the boot paths |
-| B19 | 19 | 4 Rust core | Devices + boot same image with Rust core | L | B18 | UART diff vs JS golden | done (Rust virtio-9p; 3.10 + 3.19 boots) |
-| B20 | 20 | 4 Rust core | Performance + differential release gate | M | B19 | thresholds + published report | partial (3.19 gate exists; parity/performance open) |
+| B19 | 19 | 4 Rust core | Devices + boot same image with Rust core | L | B18 | UART diff vs JS golden | done (Rust virtio-9p; 3.10 + 3.19 + 4.19 boots) |
+| B20 | 20 | 4 Rust core | Performance + differential release gate | M | B19 | thresholds + published report | partial (3.19/4.19 gates exist; parity/performance open) |
 | B21 | 13 | 4 Gated Core | Reproducible gate: CI, pinned toolchains, image digest, fork-delta manifest | M | — | clean clone green; `make ci-local`; delta check | **done** |
 | B22 | 14 | 4 Gated Core | CPU corpus in the default gate + mutation negative control | M | B21 | ≥18/20 mutants killed; payload subset gated | **done** (18/20) |
 | B23 | 15 | 4 Gated Core | Determinism envelope + injected-leak negative control + full-boot replay | M | B03 | 3 runs identical; leak injected → red | **done** |
@@ -444,5 +444,6 @@ You are implementing <ID> from docs/backlog.md.
 - **Rust CPU port scope** (B16–B19) is large; each item may need splitting.
   Keep the JS oracle and differential tests as the source of truth.
 - **Guest test constraints**: the stock 3.10 guest has no `$((...))`, 34
-  applets, and no RTC/network; design checks around that. The 3.19 guest has
-  133 applets, POSIX `$((...))`, and no NIC (network applets present).
+  applets, and no RTC/network; design checks around that. The 3.19/4.19
+  guests have 133 applets, POSIX `$((...))`, and no NIC (network applets
+  present).

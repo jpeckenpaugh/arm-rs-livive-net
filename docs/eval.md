@@ -139,9 +139,9 @@ Constraints of the **stock 3.10** image:
 - `sleep` works; keep timing tests bounded.
 - 34 busybox applets only; no `grep`, `sed`, `awk`, `dd`, `md5sum`, `seq`.
 
-The **3.19.8** guest uses BusyBox 1.38.0 with 133 applets (including `sed`,
-`awk`, `find`, `tar`, `vi`, `less`) and POSIX `$((...))`; keep checks portable
-if they must run on both images.
+The **3.19.8/4.19.325** guests use BusyBox 1.38.0 with 133 applets
+(including `sed`, `awk`, `find`, `tar`, `vi`, `less`) and POSIX `$((...))`;
+keep checks portable if they must run on the 3.10 and 3.19/4.19 images.
 - Large `/v9fs` reads/`tail` work (KI-8 fixed), but keep the expensive seek
   scenario out of the default suite. Use the fast used-ring test for the
   ring-wrap regression.

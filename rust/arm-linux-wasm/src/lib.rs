@@ -1,4 +1,5 @@
-//! `arm-linux-wasm` — boot Linux 3.19 to a BusyBox shell in the browser.
+//! `arm-linux-wasm` — boot Linux 3.19 or 4.19 to a BusyBox shell in the
+//! browser.
 //!
 //! This is the wasm32 sibling of `arm-run --boot`, with the machine's PL011
 //! UART wired straight into `lterm`'s VT100 parser. The JS page only copies
@@ -8,7 +9,8 @@
 //! ```text
 //! linux_asset_ptr()/linux_asset_cap()   staging buffer for one boot blob
 //! linux_load(kind, len)                 kind 0=dtb 1=image 2=initramfs
-//! linux_set_initramfs_base(addr)        initramfs load address (default 8 MiB)
+//! linux_set_initramfs_base(addr)        initramfs load address
+//!                                       (default 8 MiB; 4.19 uses 16 MiB)
 //! linux_boot()                          apply the ARM Linux boot protocol
 //! linux_run(max_steps) -> status        0 budget, 3 fault
 //! linux_steps()/linux_pc()/linux_fault()

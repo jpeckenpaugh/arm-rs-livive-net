@@ -171,7 +171,7 @@ always byte-correct.
 ## KI-4 — Upstream browser 9P and save/restore are dead
 
 **Severity:** medium (browser feature parity). **Current workaround:** the
-Rust 3.19 console serves a read-only packed `web/linux/v9fs.bin` through
+Rust 3.19/4.19 console serves a read-only packed `web/linux/v9fs.bin` through
 `ArchiveFs`; the upstream JS appliance path and browser save/restore remain
 broken.
 

@@ -1,10 +1,10 @@
 #!/usr/bin/env node
-// Headless gate for the wasm32 Linux boot: load the three blobs, drive the
-// machine until the BusyBox prompt, then run a couple of commands.  If
-// DIR/v9fs.bin exists it is loaded as the read-only /v9fs share; otherwise
-// the built-in DemoFs (README + hello.txt) is used.
+// Headless gate for the wasm32 Linux boot: load the selected kernel's blobs
+// (--kernel 3.19|4.19), drive the machine until the BusyBox prompt, then run a
+// couple of commands. If DIR/v9fs.bin exists it is loaded as the read-only
+// /v9fs share; otherwise the built-in DemoFs (README + hello.txt) is used.
 //
-//   node scripts/linux-wasm-check.mjs [--dir build/linux-wasm]
+//   node scripts/linux-wasm-check.mjs [--dir DIR] [--kernel 3.19|4.19]
 //
 // Exits 0 only if the guest reaches `~ #` and answers `busybox` and shell
 // arithmetic correctly.

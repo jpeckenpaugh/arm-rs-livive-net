@@ -1,14 +1,18 @@
 # HANDOFF — 2026-12-06
 
-> **Update (2026-12-12): Linux 3.19.8 and the browser console.**
-> `make linux-3.19-build` / `linux-3.19-check` boot Linux 3.19.8 to `~ #`
-> with 64 MiB RAM and a 133-applet musl BusyBox 1.38.0. `rust/arm-linux-wasm`
-> runs the same image on wasm32 with `lterm` on `ttyAMA0`; `/linux/` is live,
-> and `make linux-wasm` packs the host `share/` into `web/linux/v9fs.bin` for
-> a read-only `ArchiveFs` (with a two-file `DemoFs` fallback). The native 9P
-> paths are unchanged; browser save/restore (KI-4) is still the open lane.
-> See `docs/results/2026-12-12-linux-3.19-toolbox.md` and
-> `docs/results/2026-12-12-linux-3.19-wasm-share.md`.
+> **Update (2026-12-12): Linux 3.19.8 and 4.19.325, native and in the browser.**
+> `make linux-3.19-build/check` and `make linux-4.19-build/check` boot both
+> kernels to `~ #` with 64 MiB RAM and the 133-applet musl BusyBox 1.38.0.
+> `rust/arm-linux-wasm` runs either image on wasm32 with `lterm` on
+> `ttyAMA0`; `/linux/` has a 3.19.8 / 4.19.325 selector, and `make linux-wasm`
+> packs the host `share/` into `web/linux/v9fs.bin` for a read-only
+> `ArchiveFs` (with a two-file `DemoFs` fallback). 4.19's `v7_invalidate_l1`
+> is no-op'd until the core models DCISW (KI-14); PAN/branch hardening/strict
+> RWX/PSCI are off for the first boot. The native 9P paths are unchanged;
+> browser save/restore (KI-4) is still the open lane. See
+> `docs/results/2026-12-12-linux-3.19-toolbox.md`,
+> `docs/results/2026-12-12-linux-3.19-wasm-share.md`, and
+> `docs/results/2026-12-12-linux-4.19.md`.
 
 > **Update (2026-12-08, wrap-up): the Rust CPU boots Linux 3.10 and the
 > appliance now has nine games.** Linux 3.10 reaches `~ #` on
@@ -52,12 +56,13 @@ This is the “last day on the job” manual. The chat is disposable; this file 
 1. **Ground truth lives in the repo, not in the conversation.** Run the tests,
    read `docs/status.md`, `docs/backlog.md`, `docs/known-issues.md`, and
    `git log`. Research notes are probes, not claims.
-2. **B05/KI-1 is resolved, and Linux 3.10 and 3.19 both boot on the Rust
-   CPU** (`make rust-boot`, `make linux-3.19-boot`; the browser console is
-   `/linux/`). Remaining work is P2/P3 parity, WFI/WFE idle, virtio-rng, and
-   the browser save/restore lane — not another emulator. Use `make check`
-   (needs Docker), `make ci-local` (Docker-free), `make scenarios`, and
-   `make external`.
+2. **B05/KI-1 is resolved, and Linux 3.10, 3.19, and 4.19 all boot on the
+   Rust CPU** (`make rust-boot`, `make linux-3.19-boot`,
+   `make linux-4.19-boot`; the browser console is `/linux/` with a kernel
+   selector). Remaining work is P2/P3 parity, WFI/WFE idle, virtio-rng,
+   4.19's DCISW/PAN follow-ups, and the browser save/restore lane — not
+   another emulator. Use `make check` (needs Docker), `make ci-local`
+   (Docker-free), `make scenarios`, and `make external`.
 3. **The ARMv6/3.10 initiative is a proposal, not a project.** The M0 oracle
    gate comes first; QEMU likely has no PB1176. Read
    `docs/initiatives/2026-12-06-armv6-linux310-rust.md` and
@@ -123,8 +128,8 @@ This is the “last day on the job” manual. The chat is disposable; this file 
     maze chase with crumb/cheese/shield/speed/boots power-ups and six creature
     behaviors; see `docs/results/2026-12-07-byte-y-mice-port.md`.
 - **Known blockers:** browser save/restore is dead (Chrome FS API); the Rust
-  3.19 browser console has a read-only `ArchiveFs` share but no host
-  filesystem backend. The stock 3.10 guest `ash` lacks `$((...))`; 3.19
+  3.19/4.19 browser console has a read-only `ArchiveFs` share but no host
+  filesystem backend. The stock 3.10 guest `ash` lacks `$((...))`; 3.19/4.19
   BusyBox 1.38.0 has POSIX math and 133 applets. PB1176 has no virtio-9P;
   QEMU has no PB1176.
   (KI-8 large-file read/`tail` is fixed; `sleep`/B05 is resolved; SP804 has a
@@ -172,9 +177,10 @@ This is the “last day on the job” manual. The chat is disposable; this file 
 2. Read `HANDOFF.md`, `docs/frontier/README.md`, `docs/status.md`,
    `docs/backlog.md`, `docs/known-issues.md`.
 3. Run `./eval.sh --fast`; run `./eval.sh` if changing behavior.
-4. If touching the emulator: both 3.10 and 3.19 boot; continue broader A32
-   coverage and P2/P3 parity, then WFI/WFE idle. The browser/OPFS lane
-   (B13–B15) is separate and lower priority.
+4. If touching the emulator: 3.10, 3.19, and 4.19 boot; continue broader A32
+   coverage and P2/P3 parity, then WFI/WFE idle and the 4.19 DCISW/PAN
+   follow-ups. The browser/OPFS lane (B13–B15) is separate and lower
+   priority.
 5. If touching ARMv6: do **M0 only** — establish a reference PB1176/3.10 armel
    boot or explicitly re-scope. Do not write the Rust core before M0 passes.
 
@@ -215,17 +221,20 @@ This is the “last day on the job” manual. The chat is disposable; this file 
 
 ## What is actually next
 
-1. **A32 coverage + P2/P3 parity** — broader instruction coverage and the
+1. **4.19 fidelity** — model `DCISW`/`DCCSW`/`DCCISW` in `ldlt-arm-core` and
+   drop the 4.19 build patch (KI-14); then re-enable PAN/domain, branch
+   hardening, strict RWX, and PSCI one at a time.
+2. **A32 coverage + P2/P3 parity** — broader instruction coverage and the
    remaining qemu-arm/trace parity (B20).
-2. **Device/idle follow-ups** — virtio-rng, WFI/WFE idle fast-forward for
+3. **Device/idle follow-ups** — virtio-rng, WFI/WFE idle fast-forward for
    native interactive boots, and the browser save/restore lane. The boot and
-   device milestones (B18/B19) are done for both 3.10 and 3.19.
-3. **B24/B25** — host-seam hardening and rot-vector cleanup (review follow-up).
-4. **B13–B15** — async `HostFs` + OPFS browser lane (separate, lower priority).
-5. **UMPIRE RPS-0** — implemented in `vendor/umpire-livive-net` (44 core tests,
+   device milestones (B18/B19) are done for 3.10, 3.19, and 4.19.
+4. **B24/B25** — host-seam hardening and rot-vector cleanup (review follow-up).
+5. **B13–B15** — async `HostFs` + OPFS browser lane (separate, lower priority).
+6. **UMPIRE RPS-0** — implemented in `vendor/umpire-livive-net` (44 core tests,
    28/28 conformance, ABI v2 journal). The arm-js guest clients run in the
    Linux guest; the menu client also runs bare-metal on `arm-core`.
-6. **Two-player referee + appliance menu** — v0 shipped; see
+7. **Two-player referee + appliance menu** — v0 shipped; see
    `docs/results/2026-12-07-two-player-referee-and-menu.md`. Next: commit/reveal
    hardening, more games, and a wasm/browser referee if needed.
 

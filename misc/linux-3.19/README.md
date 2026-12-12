@@ -8,6 +8,9 @@
 - the generic ARMv7 processor entry matches the synthetic `MIDR`,
 - the 3.19 VExpress DT still fits the custom `misc/vexpress-armjs.dts` shape.
 
+4.19.325 is built by [`misc/linux-4.19/`](../linux-4.19/README.md) and reuses
+this BusyBox/9P rootfs. The browser console exposes both kernels.
+
 The terminal result on the Rust CPU is:
 
 ```text

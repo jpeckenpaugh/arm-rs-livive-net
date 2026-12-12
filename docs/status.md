@@ -191,9 +191,10 @@ sake; the placeholder remains documented rather than hidden.
 - WFI/WFE idle halt + fast-forward so a native interactive Rust boot does not
   burn host instructions while the guest is idle. The wasm console throttles
   idle slices in JavaScript.
-- Virtio-net (the 3.19 BusyBox has network applets but no NIC) and virtio-rng.
-- Browser save/restore + writable host filesystem; the 3.19 console currently
-  ships a read-only packed `ArchiveFs`.
+- Virtio-net (the 3.19/4.19 BusyBox has network applets but no NIC) and
+  virtio-rng.
+- Browser save/restore + writable host filesystem; the 3.19/4.19 console
+  currently ships a read-only packed `ArchiveFs`.
 - 4.19 first-boot features are off: PAN/domain, branch-predictor hardening,
   strict RWX, and PSCI. Re-enable one at a time after modeling.
 - `ldlt-arm-core` does not model `DCISW`/`DCCSW`/`DCCISW`; the 4.19 build
@@ -226,6 +227,8 @@ sake; the placeholder remains documented rather than hidden.
   services syscall 400 with native validation/errno semantics, copies the
   rendered frame into guest RAM, and exports framebuffer metadata plus a
   present counter. `make gpu-frame-check` pins `0x09bf7db223e17525` on wasm.
+- Linux 4.19.325 native + wasm, a 3.19/4.19 selector on `/linux/`, and both
+  headless gates in CI and Pages.
 
 ## Recommended next steps (ordered)
 

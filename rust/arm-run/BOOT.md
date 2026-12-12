@@ -35,7 +35,8 @@ the host stdin; guest UART0 output is written to stdout.
    | `initramfs.cpio.lzo` | `0x0080_0000` |
 
    The 3.19 image uses the same addresses; its initramfs is gzip and its DTB
-   declares 64 MiB of RAM.
+   declares 64 MiB of RAM. 4.19 uses the same DTB/Image bases but loads its
+   initramfs at `0x0100_0000` (`--initramfs-base 0x01000000`).
 
 2. Resets the core the way `js/vexpress.js` does: `r0=0`, `r1=2272`
    (vexpress machine id), `r2=0x0000_0100` (DTB), `pc=0x0000_8000`, SVC mode,

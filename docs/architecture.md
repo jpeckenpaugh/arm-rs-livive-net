@@ -4,9 +4,9 @@
 
 Run the arm-js guests headlessly, expose a host directory over 9P, and port
 the JavaScript components to Rust behind differential gates. The 9P server is
-Rust; `ldlt-arm-core` + `ldlt-arm-devs` boot Linux 3.10.29 and 3.19.8 on the
-Rust CPU, run the freestanding UMPIRE client bare-metal, and drive the wasm32
-game appliance and Linux console in the browser.
+Rust; `ldlt-arm-core` + `ldlt-arm-devs` boot Linux 3.10.29, 3.19.8, and
+4.19.325 on the Rust CPU, run the freestanding UMPIRE client bare-metal, and
+drive the wasm32 game appliance and Linux console in the browser.
 
 ## Layers
 
@@ -38,9 +38,9 @@ game appliance and Linux console in the browser.
 In the browser path, `js/9p.js` (`Net9p` + `Protocol9P2000u` +
 `HTML5FileSystem`) still exists, but is bypassed when the headless harness
 attaches `Rust9p`. The upstream JS browser path is broken because
-`window.webkitStorageInfo` was removed from Chrome. The Rust 3.19 browser
-console bypasses it: `/linux/` uses `ArchiveFs` over a packed `v9fs.bin`
-(read-only), with `DemoFs` as the fallback.
+`window.webkitStorageInfo` was removed from Chrome. The Rust 3.19/4.19
+browser console bypasses it: `/linux/` uses `ArchiveFs` over a packed
+`v9fs.bin` (read-only), with `DemoFs` as the fallback.
 
 ## Headless harness
 
@@ -106,9 +106,11 @@ against the JS core per step.
 
 - `--check` / default: load the boot blobs (image, initrd, DTB) and validate
   them without running Linux.
-- `--boot`: boot Linux 3.10.29 or 3.19.8 against `arm-devs` (PL011, GIC,
-  SP804, sysregs, virtio-9p). Use `--image/--dtb/--initramfs` for the 3.19
-  names; `--stop-at-shell` gates the prompt.
+- `--boot`: boot Linux 3.10.29, 3.19.8, or 4.19.325 against `arm-devs`
+  (PL011, GIC, SP804, sysregs, virtio-9p). Use
+  `--image/--dtb/--initramfs` for non-3.10 names and `--initramfs-base` when
+  the initramfs is not at 8 MiB (4.19 uses 16 MiB); `--stop-at-shell` gates
+  the prompt.
 - `--baremetal FILE [--input FILE]`: parse an ELF32 `PT_LOAD` image, zero BSS,
   set `SP`, and run it with a three-syscall shim (`read`/`write`/`exit_group`).
   This is how `share/umpire-play` runs on the Rust CPU (`make umpire-core`).
@@ -124,11 +126,13 @@ site is deployed from `web/` to <https://arm-rs.livive.net/> by
 `make web-check` runs the headless transcript.
 
 `rust/arm-linux-wasm` is the Linux sibling: the same A32 core plus the VExpress
-machine and `lterm`, compiled into one wasm32 module. It boots the 3.19.8 image
-with 64 MiB RAM, streams `ttyAMA0` into the terminal, and serves `/v9fs` from a
-packed `ArchiveFs` (`web/linux/v9fs.bin`) or the built-in `DemoFs`.
-`web/linux/` is the `/linux/` page; `make linux-wasm` stages it and
-`make linux-wasm-check` boots it headlessly.
+machine and `lterm`, compiled into one wasm32 module. It boots 3.19.8 or
+4.19.325 with 64 MiB RAM, streams `ttyAMA0` into the terminal, and serves
+`/v9fs` from a packed `ArchiveFs` (`web/linux/v9fs.bin`) or the built-in
+`DemoFs`. The page's header selector picks the kernel and the initramfs load
+address (`0x00800000` vs `0x01000000`). `web/linux/` is the `/linux/` page;
+`make linux-wasm` stages both kernels and `make linux-wasm-check` /
+`make linux-4.19-wasm-check` boot them headlessly.
 
 ## Virtio detail that matters
 
@@ -265,13 +269,13 @@ needs the owner's `../lokarta` checkout for its oracle.
 ## Boot / teardown flow
 
 The JS boot path below and the Rust `arm-run --boot` path are both current.
-The Rust path boots the same layout for 3.10 and 3.19 and vectors SVC/abort
-traps back into the guest.
+The Rust path boots 3.10, 3.19, and 4.19 (4.19 places its initramfs at
+16 MiB), and vectors SVC/abort traps back into the guest.
 
 1. `boot()` loads `Image-3.10.29` at `0x8000`, initrd at `0x800000`, DTB at
    `0x100`, sets `r2 = 0x100`, and starts the loop.
-2. `/init` mounts procfs and `mount -t 9p -o trans=virtio armjs /v9fs`, then
-   execs `sh`.
+2. `/init` mounts procfs and `mount -t 9p -o trans=virtio armjs /v9fs`
+   (3.19/4.19 add `version=9p2000.u`), then execs `sh`.
 3. The harness intercepts a bare `exit`/`logout` host-side and detaches
    cleanly; otherwise the guest would kill PID 1 (init is `sh`) and print a
    kernel panic.

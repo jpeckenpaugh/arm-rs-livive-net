@@ -169,7 +169,7 @@ cargo build --manifest-path rust/arm9p-wasm/Cargo.toml \
 - A bare `exit` is intercepted host-side and detaches cleanly; without that
   it would kill PID 1 (init is `sh`). Detach manually with `Ctrl-]`.
 - Browser save/restore depends on the removed Chrome File System API and is
-  still dead. The Rust 3.19 browser console serves a read-only packed
+  still dead. The Rust 3.19/4.19 browser console serves a read-only packed
   `web/linux/v9fs.bin` through `ArchiveFs`; the headless Node share remains
   the writable path.
 - `misc/simple-http-server.rb` has a pre-existing local change (port 8181).
