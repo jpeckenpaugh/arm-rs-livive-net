@@ -64,6 +64,10 @@ const ASSETS =
         { file: KERNEL.initramfs, kind: 2, label: "initramfs" },
       ];
 
+// Cache-buster for every Linux asset. Bump with the index.html script tag when
+// a kernel/initramfs/share changes; GitHub Pages serves the old copy for hours.
+const ASSET_VERSION = "20261213g";
+
 // Terminal viewport choices. The wasm terminal is compiled for 132x50 max.
 const SIZES = {
   "80x24": { cols: 80, rows: 24, label: "80×24" },
@@ -573,7 +577,7 @@ function bytesView(ptr, len) {
 
 async function boot() {
   setStatus("loading machine…");
-  const wasmBytes = await fetchBytes("./linux-machine.wasm?v=20261213d", "wasm");
+  const wasmBytes = await fetchBytes(`./linux-machine.wasm?v=${ASSET_VERSION}`, "wasm");
   const { instance } = await WebAssembly.instantiate(wasmBytes, {});
   wasm = instance.exports;
   mem = wasm.memory;
@@ -594,7 +598,7 @@ async function boot() {
   const assetCap = wasm.linux_asset_cap();
 
   for (const asset of ASSETS) {
-    let bytes = await fetchBytes(asset.file, asset.label, (done, total) => {
+    let bytes = await fetchBytes(`${asset.file}?v=${ASSET_VERSION}`, asset.label, (done, total) => {
       setStatus(
         total
           ? `loading ${asset.label}… ${Math.floor((done / total) * 100)}%`
@@ -623,7 +627,7 @@ async function boot() {
   if (KERNEL.mode !== "atags" && typeof wasm.linux_share_cap === "function") {
     try {
       setStatus("loading /v9fs…");
-      const bytes = await fetchBytes("./v9fs.bin", "v9fs");
+      const bytes = await fetchBytes(`./v9fs.bin?v=${ASSET_VERSION}`, "v9fs");
       const cap = wasm.linux_share_cap();
       if (bytes.length > cap) {
         throw new Error(`v9fs bundle is ${bytes.length} bytes (cap ${cap})`);
