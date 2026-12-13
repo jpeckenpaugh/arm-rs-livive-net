@@ -1,4 +1,4 @@
-# Linux 6.19.14 for the arm-rs Rust ARM machine
+# Linux 6.19 for Lodolite Brix (Rust Brix)
 
 6.19 is the newest kernel that still carries the Versatile Express A9 board
 (`ARCH_VEXPRESS` in `arch/arm/mach-versatile/Kconfig`, `vexpress_defconfig`,
@@ -10,7 +10,7 @@ This scaffold was copied from `misc/linux-5.15`, but the toolchain had to
 change: 6.19's `scripts/Kconfig.include` enforces **GCC 8.1.0 or newer**, so
 the 3.19/4.19/5.15 stretch image (GCC 6.3) is rejected. The build therefore
 uses a dedicated Debian bullseye image (`misc/linux-6.19/Dockerfile`, GCC 10,
-binutils 2.35), cached as `armjs-linux-6.19`. It still reuses the 3.19
+binutils 2.35), cached as `brix-linux-6.19`. It still reuses the 3.19
 BusyBox/9P initramfs.
 
 ## Build
@@ -29,7 +29,7 @@ Outputs:
 
 ```text
 build/linux-6.19/Image-6.19.14              11,863,728 bytes
-build/linux-6.19/vexpress-armjs-6.19.dtb         3,275 bytes
+build/linux-6.19/vexpress-brix-6.19.dtb         3,275 bytes
 build/linux-6.19/initramfs-6.19.14.cpio.gz     359,282 bytes
 build/linux-6.19/config-6.19.14
 build/linux-6.19/build-info.txt
@@ -44,7 +44,7 @@ and the Makefile variable must then match.
 
 ## Kernel config
 
-`vexpress_defconfig` plus the arm-rs overrides:
+`vexpress_defconfig` plus the Lodolite Brix overrides:
 
 - `SMP=n`, `NR_CPUS=1`, `VMSPLIT_3G`, `ARM_LPAE=n`, `THUMB2_KERNEL=n`
 - `VFP=n`, `NEON=n`, `CPU_IDLE=n`, `OABI_COMPAT=n`, `FPE_NWFPE=n`
@@ -78,7 +78,7 @@ unknown (ignored) command-line word; it is kept for parity with 5.15.
 
 ## Device tree
 
-`vexpress-armjs-6.19.dts.in` is deliberately minimal: CPU, GIC, 128 MiB RAM,
+`vexpress-brix-6.19.dts.in` is deliberately minimal: CPU, GIC, 128 MiB RAM,
 PL011, SP804 and virtio-9p. The UART and timer use fixed clocks (24 MHz and
 1 MHz), so the console and clocksource do not depend on the SP810/VExpress
 config-bridge. There is no `arm,vexpress,config-bus`, `sysreg`, `dcc` or
@@ -119,8 +119,8 @@ these CP15 ID registers (or RAZs unknown ones), the patches can be dropped
 BusyBox v1.38.0 (2026-12-12 09:41:26 UTC) multi-call binary.
 ~ # echo $((6*7))
 42
-~ # mount | grep v9fs
-armjs on /v9fs type 9p (rw,relatime,access=user,msize=65536,trans=virtio,version=9p2000.u)
+~ # mount | grep /mnt/share
+share on /mnt/share type 9p (rw,relatime,access=user,msize=65536,trans=virtio,version=9p2000.u)
 ```
 
 Native `--stop-at-shell` with `--max-steps 2000000000`:
@@ -131,10 +131,10 @@ pc:    0xc049c2f8
 cpsr:  0x40000093 (mode 0x13)
 traps: svc=147 irq=74842 undefined=0 data_abort=44 prefetch_abort=40
 uart:  ~ #
-arm-run: guest shell reached
+rbrix: guest shell reached
 ```
 
-The boot needs ~767M steps, above `arm-run`'s 500M default boot cap. Pass
+The boot needs ~767M steps, above `rbrix`'s 500M default boot cap. Pass
 `--max-steps 0` (unlimited, as `make linux-6.19-boot` does) or at least
 `--max-steps 800000000`. `scripts/rust_boot_check.py` does not expose
 `--max-steps` and therefore hits the 500M default: `make linux-6.19-check`

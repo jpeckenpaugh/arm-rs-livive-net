@@ -1,6 +1,6 @@
 //! `arm-wasm` — the browser machine for the Rust A32 core.
 //!
-//! This is the wasm32 equivalent of `arm-run --baremetal`: flat RAM, an ELF32
+//! This is the wasm32 equivalent of `rbrix --baremetal`: flat RAM, an ELF32
 //! `ET_EXEC` loader, and the `read`/`write`/`exit_group` syscall shim the
 //! freestanding UMPIRE clients use. It runs the real ARM guest; the JS
 //! hypervisor only moves bytes and schedules `run` calls.
@@ -42,7 +42,7 @@ use ldlt_gpu_protocol::{errno, validate_request, MAX_FB_BYTES};
 
 const ABI_VERSION: u32 = 1;
 
-const RAM_SIZE: usize = 0x0040_0000; // 4 MiB, same as arm-run
+const RAM_SIZE: usize = 0x0040_0000; // 4 MiB, same as rbrix
 const STACK_TOP: u32 = 0x0020_0000;
 const ELF_CAP: usize = 0x0008_0000; // 512 KiB staging
 const OUT_CAP: usize = 0x0000_4000; // 16 KiB per drain
@@ -231,7 +231,7 @@ fn gpu_reset() {
 }
 
 /// Validate and service `SYS_GPU_SUBMIT`, mirroring native
-/// `arm-run::service_gpu`: frozen validation order, ARM-RAM bounds checks,
+/// `rbrix::service_gpu`: frozen validation order, ARM-RAM bounds checks,
 /// device reuse by dimensions, and the rendered RGBA8 copy into guest RAM.
 #[allow(clippy::too_many_arguments)]
 fn service_gpu(

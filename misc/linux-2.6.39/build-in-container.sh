@@ -1,5 +1,5 @@
 #!/bin/bash
-# Runs inside the pinned armjs-linux-3.19 toolchain container.
+# Runs inside the pinned brix-linux-3.19 toolchain container.
 # Produces /out/Image-2.6.39.4, initramfs-2.6.39.4.cpio.gz,
 # config-2.6.39.4 and build-info.txt.
 #
@@ -52,7 +52,7 @@ cat > include/linux/compiler-gcc6.h <<'EOF'
 EOF
 
 # --- board adaptation -------------------------------------------------------
-# 2.6.39 has no DTB.  Apply the arm-rs VExpress board patch:
+# 2.6.39 has no DTB.  Apply the Lodolite Brix VExpress board patch:
 #  - PLAT_PHYS_OFFSET -> 0 (the emulator maps RAM at physical 0)
 #  - Makefile.boot base addresses follow it
 #  - register only modelled AMBA devices (amba_device_register reads each
@@ -74,7 +74,7 @@ config VIRTIO_MMIO
 	select VIRTIO_RING
 	---help---
 	  This drivers provides support for virtio based paravirtual device
-	  drivers over a memory mapped transport.  The arm-rs VExpress board
+	  drivers over a memory mapped transport.  The Lodolite Brix VExpress board
 	  registers the 9P device statically at 0x10015000.
 
 	  If unsure, say N.
@@ -85,8 +85,8 @@ echo 'obj-$(CONFIG_VIRTIO_MMIO) += virtio_mmio.o' >> drivers/virtio/Makefile
 echo 'source "drivers/virtio/Kconfig"' >> drivers/Kconfig
 patch -p1 < "$REPO/misc/linux-2.6.39/virtio-mmio-board.patch"
 
-echo "==> applying arm-rs VExpress board patch"
-patch -p1 < "$REPO/misc/linux-2.6.39/board-armjs.patch"
+echo "==> applying Lodolite Brix VExpress board patch"
+patch -p1 < "$REPO/misc/linux-2.6.39/board-brix.patch"
 
 # --- toolchain compatibility -------------------------------------------------
 # Perl 5.24 (stretch) removed `defined(@array)`, used by 2.6's timeconst.pl.
@@ -103,7 +103,7 @@ HOST_LD_FLAGS="-no-pie"
 echo "==> vexpress_defconfig"
 make ARCH=arm CROSS_COMPILE="$CROSS" vexpress_defconfig
 
-echo "==> applying arm-rs overrides"
+echo "==> applying Lodolite Brix overrides"
 # Single core; the machine has no SCU/TWD.
 scripts/config --disable SMP
 scripts/config --set-val NR_CPUS 1
@@ -111,7 +111,7 @@ scripts/config --disable HOTPLUG_CPU
 # 3G user/kernel split; arm-core models TTBCR.N=0 / TTBR0.
 scripts/config --disable VMSPLIT_2G
 scripts/config --enable VMSPLIT_3G
-# The rootfs is the stock 3.10 OABI/FPA BusyBox; keep NWFPE and OABI, drop
+# The base rootfs is OABI/FPA-compatible; keep NWFPE and OABI, drop
 # hardware VFP/NEON (not modelled).
 scripts/config --enable AEABI
 scripts/config --enable OABI_COMPAT
@@ -124,7 +124,7 @@ scripts/config --disable MODULES
 # Ramdisk + console + a tiny rootfs.
 scripts/config --enable BLK_DEV_INITRD
 scripts/config --enable RD_GZIP
-# The 3.10 initramfs carries static /dev nodes; devtmpfs is not needed and
+# The base initramfs carries static /dev nodes; devtmpfs is not needed and
 # its 2.6.39 allocator interactions are not worth debugging before the shell.
 scripts/config --disable DEVTMPFS
 scripts/config --disable DEVTMPFS_MOUNT
@@ -201,7 +201,7 @@ make -j"$JOBS" ARCH=arm CROSS_COMPILE="$CROSS" \
 # 2.6 has no LZO initrd support.  Start from the shared 3.19 BusyBox 1.38.0
 # (musl-static EABI) rootfs, which is the same userspace all the newer kernels
 # use.  The 3.19 rootfs relies on devtmpfs; 2.6 has DEVTMPFS=n, so copy the
-# static /dev nodes from the 3.10 OABI rootfs and add /root + the 2.6 init.
+# static /dev nodes from the base rootfs and add /root + the 2.6 init.
 echo "==> repacking initramfs as gzip (BusyBox 1.38.0)"
 IR=/tmp/initramfs-2.6
 DEVSRC=/tmp/initramfs-2.6-dev
@@ -209,7 +209,7 @@ rm -rf "$IR" "$DEVSRC"
 mkdir -p "$IR" "$DEVSRC"
 ( cd "$IR" && gzip -dc "$REPO/build/linux-3.19/initramfs-3.19.8.cpio.gz" \
     | cpio -idm --no-absolute-filenames >/dev/null 2>&1 )
-( cd "$DEVSRC" && lzop -dc "$REPO/initramfs.cpio.lzo" \
+( cd "$DEVSRC" && lzop -dc "$REPO/misc/base-rootfs.cpio.lzo" \
     | cpio -idm --no-absolute-filenames >/dev/null 2>&1 )
 rm -rf "$IR/dev"
 cp -a "$DEVSRC/dev" "$IR/dev"
@@ -220,8 +220,9 @@ cat > "$IR/init" <<'EOF'
 echo "Mounting procfs"
 /bin/mount -t proc none /proc
 
-echo "Mounting v9fs at /v9fs"
-/bin/mount -t 9p -o trans=virtio,version=9p2000.u armjs /v9fs
+echo "Mounting share at /mnt/share"
+mkdir -p /mnt/share
+/bin/mount -t 9p -o trans=virtio,version=9p2000.u share /mnt/share
 
 cd /root
 export HOME=/root
@@ -251,7 +252,7 @@ fi
     echo "initramfs_bytes: $initrd_bytes"
     echo "initramfs_base: $INITRAMFS_BASE"
     echo "initramfs_end: $initrd_end"
-    echo "initramfs: 3.19 BusyBox 1.38.0 (musl EABI) + static 3.10 /dev (gzip)"
+    echo "initramfs: 3.19 BusyBox 1.38.0 (musl EABI) + static base /dev (gzip)"
     echo "board: PLAT_PHYS_OFFSET=0, TIMER0/1 = single SP804 at 0x10011000"
     echo "9p: virtio-mmio backport, device at 0x10015000 IRQ 47, 9p2000.u"
     echo "boot: ATAGS (no DTB)"

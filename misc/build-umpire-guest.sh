@@ -9,11 +9,11 @@
 #   share/umpire-guest, share/umpire-play       (for ./run-9p.sh)
 #
 # Requires: host cargo + the armv7-unknown-linux-gnueabi target, and Docker
-# with the cached B10 toolchain image (armjs-payload-builder:py312).
+# with the cached B10 toolchain image (brix-payload-builder:py312).
 set -eu
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
-IMAGE=${ARMJS_PAYLOAD_IMAGE:-armjs-payload-builder:py312}
+IMAGE=${BRIX_PAYLOAD_IMAGE:-brix-payload-builder:py312}
 TARGET=armv7-unknown-linux-gnueabi
 LIB="$ROOT/rust/umpire-guest/target/$TARGET/release/libumpire_guest.a"
 
@@ -24,7 +24,7 @@ if ! rustup target list --installed 2>/dev/null | grep -qx "$TARGET"; then
 fi
 if ! docker image inspect "$IMAGE" >/dev/null 2>&1; then
     echo "missing Docker image $IMAGE" >&2
-    echo "build it once with: sh eval/payloads/build.sh" >&2
+    echo "build it once with: make umpire" >&2
     exit 1
 fi
 RUSTFLAGS="-C force-unwind-tables=no" \

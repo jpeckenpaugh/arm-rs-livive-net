@@ -38,7 +38,7 @@
  *
  * Based on Virtio PCI driver by Anthony Liguori, copyright IBM Corp. 2007
  *
- * Backported from Linux 3.2 for the arm-rs 2.6.39 tree. 2.6 has no
+ * Backported from Linux 3.2 for the Lodolite Brix 2.6.39 tree. 2.6 has no
  * virtio-mmio driver; the VExpress board registers the device statically
  * instead of using the device tree.
  *

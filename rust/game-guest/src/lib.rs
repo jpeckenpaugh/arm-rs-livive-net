@@ -66,7 +66,7 @@ const LINE_CAP: usize = 127;
 // the appliance's short text sessions; a free-list allocator is a later
 // hardening step if sessions grow long enough to exhaust the heap.
 //
-// 1 MiB keeps the heap below arm-run/arm-wasm's stack top (0x0020_0000) with
+// 1 MiB keeps the heap below rbrix/arm-wasm's stack top (0x0020_0000) with
 // room for the stack above it. If the ARM link or transcript needs more stack,
 // drop this to 512 KiB.
 const HEAP_SIZE: usize = 1024 * 1024;

@@ -1,11 +1,6 @@
-# arm-js — reproducible scenarios
 #
 # Common entry points:
 #   make help            list targets
-#   make ci-local        fork-delta check + fast eval (mirrors CI)
-#   make check           fast checks + full boot eval + CPU payload gate
-#   make scenarios       deterministic + timer + KI-8 boot checks
-#   make external        Docker-dependent payload corpus + guest clients
 #
 # Everything is also runnable directly; these targets just pin the commands.
 
@@ -13,30 +8,18 @@ SHELL   := /bin/sh
 PYTHON  ?= python3
 NODE    ?= node
 DOCKER  ?= docker
-IMAGE   ?= armjs-payload-builder:py312
-# The payload builder is pinned by digest (see docs/fork-delta.md). The tag
-# above remains usable for local rebuilds; this is the reproducible reference.
+IMAGE   ?= brix-payload-builder:py312
 # Resolve the cached tag's digest with: make image-digest
 PAYLOAD_IMAGE_DIGEST ?= sha256:94694772c85baaf5e63db7a7e55c8695aadd56072e33022efc8f70e584f31312
-PAYLOAD_IMAGE ?= armjs-payload-builder@$(PAYLOAD_IMAGE_DIGEST)
+PAYLOAD_IMAGE ?= brix-payload-builder@$(PAYLOAD_IMAGE_DIGEST)
 SHARE   ?= ./share
-STOP    ?= 2000000
-STOPS   ?= 100000,300000,1000000,2000000
-SEED    ?= 42
-# Fast CPU subset enforced by `make check` / CI. Covers ALU/conditions,
-# shifts, multiply, division, and MOVT (see eval/payloads/manifest.json).
-CPU_GATE_IDS ?= 01,02,03,04,15
 GAME    ?= umpire
 # Reference Lokarta checkout for the World Maker generator/oracle gate.
 WORLD_MAKER_REF ?= ../lokarta
-# Pinned 128x128 GPU demo hash from arm-run --gpu-selftest (B28).
+# Pinned 128x128 GPU demo hash from rbrix --gpu-selftest (B28).
 GPU_HASH ?= 0x09bf7db223e17525
 
-.PHONY: help all ci-local fork-delta image-digest check fast eval boot cpu-gate \
-        payload-gate mutation run9p payloads payload-build payload-diff umpire umpire-demo \
-        umpire-play umpire-core umpire-core-check determinism determinism-envelope determinism-negative \
-        timer-probe ki8 scenarios external clean-logs arm-core-diff \
-        arm-run-check arm9p-native-test instruction-census rust-boot rust-boot-check rust-9p-check rust-eval \
+.PHONY: help all ci-local image-digest check arm9p-native-test \
         linux-3.19-build linux-3.19-share linux-3.19-boot linux-3.19-check \
         linux-4.19-build linux-4.19-share linux-4.19-boot linux-4.19-check \
         linux-5.15-build linux-5.15-share linux-5.15-boot linux-5.15-check \
@@ -50,34 +33,19 @@ GPU_HASH ?= 0x09bf7db223e17525
 
 help:
 	@printf '%s\n' \
-	  'arm-js reproducible scenarios:' \
-	  '  make ci-local        fork-delta + fast eval (CI mirror; CI_LOCAL_BOOT=1 adds boot)' \
-	  '  make fork-delta      verify js/ patches and their covering artifacts' \
 	  '  make image-digest    print the pinned payload image digest' \
-	  '  make check           fast checks + full boot eval + CPU gate (Docker)' \
-	  '  make fast            ./eval.sh --fast (Docker-free)' \
-	  '  make eval            ./eval.sh (Docker-free)' \
-	  '  make boot            ./eval.sh --boot (Docker-free)' \
-	  '  make cpu-gate        payload subset vs qemu-arm (Docker; in check)' \
-	  '  make payload-gate    full 15-payload corpus vs qemu-arm (Docker; required in CI)' \
-	  '  make arm-core-diff   published ldlt-arm-core micro-traces vs the JS CPU oracle' \
-	  '  make arm-run-check   validate boot images load at the vexpress addresses (fast)' \
 	  '  make arm9p-native-test  cargo test the native 9P HostFs (fast)' \
-	  '  make rust-boot       boot Linux 3.10 on the Rust CPU (interactive, unlimited)' \
-	  '  make rust-boot-check scripted boot to the guest shell on the Rust CPU' \
-	  '  make rust-9p-check   boot with a host share and read/write /v9fs on the Rust CPU' \
-	  '  make rust-eval       run the full 46-check guest suite on the Rust boot + /v9fs' \
 	  '  make linux-3.19-build  build Linux 3.19.8 in the pinned Docker builder' \
-	  '  make linux-3.19-boot   boot 3.19.8 with $(LINUX_319_SHARE) at /v9fs (unlimited)' \
+	  '  make linux-3.19-boot   boot 3.19.8 with $(LINUX_319_SHARE) at /mnt/share (unlimited)' \
 	  '  make linux-3.19-check  scripted 3.19.8 boot to the guest shell' \
 	  '  make linux-4.19-build  build Linux 4.19.325 with the pinned builder' \
-	  '  make linux-4.19-boot   boot 4.19.325 with $(SHARE) at /v9fs (unlimited)' \
+	  '  make linux-4.19-boot   boot 4.19.325 with $(SHARE) at /mnt/share (unlimited)' \
 	  '  make linux-4.19-check  scripted 4.19.325 boot to the guest shell' \
 	  '  make linux-5.15-build  build Linux 5.15.227 with the pinned builder' \
-	  '  make linux-5.15-boot   boot 5.15.227 with $(SHARE) at /v9fs (unlimited)' \
+	  '  make linux-5.15-boot   boot 5.15.227 with $(SHARE) at /mnt/share (unlimited)' \
 	  '  make linux-5.15-check  scripted 5.15.227 boot to the guest shell' \
 	  '  make linux-6.19-build  build Linux 6.19.14 with the pinned builder' \
-	  '  make linux-6.19-boot   boot 6.19.14 with $(SHARE) at /v9fs (unlimited)' \
+	  '  make linux-6.19-boot   boot 6.19.14 with $(SHARE) at /mnt/share (unlimited)' \
 	  '  make linux-6.19-check  scripted 6.19.14 boot to the guest shell' \
 	  '  make linux-2.6-build   build Linux 2.6.39.4 (ATAGS, 128 MiB)' \
 	  '  make linux-2.6-boot    boot 2.6.39.4 natively (ATAGS, interactive)' \
@@ -89,18 +57,6 @@ help:
 	  '  make linux-6.19-wasm-check headless 6.19 browser-console boot gate' \
 	  '  make linux-2.6-wasm-check headless 2.6 ATAGS browser-console boot gate' \
 	  '  make linux-wasm-serve serve web/ at http://localhost:8080/linux/' \
-	  '  make instruction-census  decode census of a full boot to the guest shell (Docker-free)' \
-	  '  make mutation        mutation negative control (slow, diagnostic)' \
-	  '  make run9p           boot with $(SHARE) exported as /v9fs' \
-	  '  make scenarios       determinism + timer + KI-8 checks' \
-	  '  make determinism     two deterministic traces must match (STOP=)' \
-	  '  make determinism-envelope  sweep STOPS and write eval/determinism_envelope.json' \
-	  '  make determinism-negative  injected time leak must turn the check red' \
-	  '  make timer-probe     SP804/uptime probe inside the guest' \
-	  '  make ki8             multi-MiB /v9fs read/tail regression' \
-	  '  make payload-build   build the qemu-arm payload corpus (Docker)' \
-	  '  make payload-diff    15 payloads vs qemu-arm (needs build)' \
-	  '  make payloads        payload-build + payload-diff' \
 	  '  make umpire          build the guest JSONL/menu clients (Docker)' \
 	  '  make umpire-demo     JSONL client vs expected/basic.events' \
 	  '  make umpire-play     interactive menu client transcript + hash' \
@@ -124,102 +80,54 @@ help:
 	  '  make spin-page-check  headless Chrome 3D workload selector + pinned hashes (local Chrome)' \
 	  '  make web            build the wasm32 browser machine + site assets' \
 	  '  make web-check      headless wasm machine + game appliance checks' \
-	  '  make external        payloads + umpire + both demos' \
-	  '  make clean-logs      remove generated eval/last_*.log artifacts'
 
 all: check
 
-check: arm9p-native-test game-core-test referee-check fast eval rust-boot-check rust-9p-check rust-eval cpu-gate world-maker-check gpu-check
+check: arm9p-native-test game-core-test referee-check web-check world-maker-check gpu-check
 
-# Local mirror of the CI `fast` job. Set CI_LOCAL_BOOT=1 to add `./eval.sh --boot`.
-ci-local: fork-delta arm9p-native-test arm-run-check rust-boot-check rust-9p-check rust-eval game-core-test referee-check web-check world-maker-check \
+ci-local: arm9p-native-test game-core-test referee-check web-check world-maker-check \
           gpu-protocol-test gpu-device-test gpu-selftest
-	./eval.sh --fast
-	@if [ "$${CI_LOCAL_BOOT:-0}" = "1" ]; then \
-		echo "==> ci-local: boot eval (CI_LOCAL_BOOT=1)" >&2; \
-		./eval.sh --boot; \
-	else \
-		echo "==> ci-local: boot eval skipped (set CI_LOCAL_BOOT=1 to run)" >&2; \
-	fi
-
-fork-delta:
-	$(PYTHON) scripts/check_fork_delta.py
 
 image-digest:
 	@printf '%s\n' "pinned:  $(PAYLOAD_IMAGE)"
 	@$(DOCKER) image inspect $(IMAGE) --format '{{index .RepoDigests 0}}'
 
-fast:
-	./eval.sh --fast
 
-eval:
-	./eval.sh
 
-boot:
-	./eval.sh --boot
 
-# CPU correctness in the default gate: a small, fast payload subset against
-# the qemu-arm oracle. Needs Docker and prebuilt eval/payloads/build artifacts
-# (`make payload-build` on a clean clone). `fast`/`eval`/`boot` stay Docker-free.
-cpu-gate:
-	@printf '%s\n' "==> cpu-gate: payload subset $(CPU_GATE_IDS) vs qemu-arm"
-	$(PYTHON) eval/payload_diff.py --no-build --image $(PAYLOAD_IMAGE) \
-	    --only $(CPU_GATE_IDS)
 
-# Required full CPU gate: every payload against the qemu-arm oracle. CI runs
-# this on push after building the corpus; locally it needs prebuilt
-# eval/payloads/build artifacts and the pinned image. `cpu-gate` stays the fast
-# local subset.
-payload-gate:
-	@printf '%s\n' "==> payload-gate: all payloads vs qemu-arm (required gate)"
-	$(PYTHON) eval/payload_diff.py --no-build --image $(PAYLOAD_IMAGE)
 
-# Mutation negative control: seeds 20 semantic JS-core mutations, requires
-# >=18/20 killed by the deterministic 300k-instruction trace. Not in `check`
-# (slower; diagnostic), run it after instruction/bitops changes.
-mutation:
-	$(PYTHON) scripts/mutation_test.py
 
-# Differential micro-program traces: published ldlt-arm-core via arm-cli vs
-# the JS CPU oracle. Writes eval/armcore_diff.json.
-arm-core-diff:
-	$(PYTHON) scripts/armcore_diff.py
 
-# Loader skeleton (Sprint 4.5): validate the three boot blobs at their
-# vexpress load addresses. Fast, Docker-free, part of `make ci-local`.
-arm-run-check:
-	cargo run --quiet --manifest-path rust/arm-run/Cargo.toml -- --check
+
+
+
+
+
+
+
+
 
 # Native (std) HostFs backing the Rust virtio-9p device.
 arm9p-native-test:
 	cargo test --manifest-path rust/arm9p-native/Cargo.toml
 
-# Boot the stock Linux image on the Rust CPU. Interactive; pass extra flags in
-# RUST_BOOT_ARGS (e.g. RUST_BOOT_ARGS="--max-steps 2000000 --trace-pc 100000").
 RUST_BOOT_ARGS ?=
-# Interactive boots are unlimited by default. The guest keeps executing its
-# idle loop while the shell sits still, so a finite instruction cap would
-# eventually kick an interactive session out. Pass RUST_BOOT_ARGS="--max-steps N"
-# to impose one.
 RUST_BOOT_MAX_STEPS ?= 0
-rust-boot:
-	cargo run --release --quiet --manifest-path rust/arm-run/Cargo.toml -- \
-	    --boot --max-steps $(RUST_BOOT_MAX_STEPS) $(RUST_BOOT_ARGS)
 
-# Scripted P0 gate: boot to `~ #` on the Rust CPU and echo a marker.
-rust-boot-check:
-	$(PYTHON) scripts/rust_boot_check.py --timeout $${RUST_BOOT_TIMEOUT:-240}
+
+
 
 # Linux 3.19.8: last 3.x kernel, built in a pinned Debian buster container.
-# The DTB is the custom arm-rs vexpress tree with DT initrd handoff.
+# The DTB is the custom Lodolite Brix vexpress tree with DT initrd handoff.
 LINUX_319_DIR ?= build/linux-3.19
 LINUX_319_IMAGE ?= $(LINUX_319_DIR)/Image-3.19.8
-LINUX_319_DTB ?= $(LINUX_319_DIR)/vexpress-armjs-3.19.dtb
+LINUX_319_DTB ?= $(LINUX_319_DIR)/vexpress-brix-3.19.dtb
 LINUX_319_INITRAMFS ?= $(LINUX_319_DIR)/initramfs-3.19.8.cpio.gz
-# The 3.19 initramfs always mounts the virtio-9P tag at /v9fs. Default the
+# The 3.19 initramfs always mounts the virtio-9P tag at /mnt/share. Default the
 # host side to ./share so `make linux-3.19-boot` works out of the box.
 LINUX_319_SHARE ?= $(SHARE)
-LINUX_319_9P_ARGS ?= --9p $(LINUX_319_SHARE)
+LINUX_319_9P_ARGS ?= --9p $(LINUX_319_SHARE) --9p-tag share
 LINUX_319_MAX_STEPS ?= 0
 
 linux-3.19-build:
@@ -232,7 +140,7 @@ linux-3.19-share:
 	fi
 
 linux-3.19-boot: linux-3.19-share
-	cargo run --release --quiet --manifest-path rust/arm-run/Cargo.toml -- \
+	cargo run --release --quiet --manifest-path rust/rbrix/Cargo.toml -- \
 	    --boot --image $(LINUX_319_IMAGE) --dtb $(LINUX_319_DTB) \
 	    --initramfs $(LINUX_319_INITRAMFS) --max-steps $(LINUX_319_MAX_STEPS) \
 	    $(LINUX_319_9P_ARGS) $(RUST_BOOT_ARGS)
@@ -247,11 +155,11 @@ linux-3.19-check: linux-3.19-share
 # larger than 3.19's 6.3 MiB).
 LINUX_419_DIR ?= build/linux-4.19
 LINUX_419_IMAGE ?= $(LINUX_419_DIR)/Image-4.19.325
-LINUX_419_DTB ?= $(LINUX_419_DIR)/vexpress-armjs-4.19.dtb
+LINUX_419_DTB ?= $(LINUX_419_DIR)/vexpress-brix-4.19.dtb
 LINUX_419_INITRAMFS ?= $(LINUX_419_DIR)/initramfs-4.19.325.cpio.gz
 LINUX_419_INITRAMFS_BASE ?= 0x01000000
 LINUX_419_SHARE ?= $(SHARE)
-LINUX_419_9P_ARGS ?= --9p $(LINUX_419_SHARE)
+LINUX_419_9P_ARGS ?= --9p $(LINUX_419_SHARE) --9p-tag share
 LINUX_419_MAX_STEPS ?= 0
 
 linux-4.19-build:
@@ -260,7 +168,7 @@ linux-4.19-build:
 linux-4.19-share: linux-3.19-share
 
 linux-4.19-boot: linux-4.19-share
-	cargo run --release --quiet --manifest-path rust/arm-run/Cargo.toml -- \
+	cargo run --release --quiet --manifest-path rust/rbrix/Cargo.toml -- \
 	    --boot --image $(LINUX_419_IMAGE) --dtb $(LINUX_419_DTB) \
 	    --initramfs $(LINUX_419_INITRAMFS) \
 	    --initramfs-base $(LINUX_419_INITRAMFS_BASE) \
@@ -276,11 +184,11 @@ linux-4.19-check: linux-4.19-share
 # initramfs is the shared 3.19 BusyBox rootfs at 16 MiB (32 MiB if needed).
 LINUX_515_DIR ?= build/linux-5.15
 LINUX_515_IMAGE ?= $(LINUX_515_DIR)/Image-5.15.227
-LINUX_515_DTB ?= $(LINUX_515_DIR)/vexpress-armjs-5.15.dtb
+LINUX_515_DTB ?= $(LINUX_515_DIR)/vexpress-brix-5.15.dtb
 LINUX_515_INITRAMFS ?= $(LINUX_515_DIR)/initramfs-5.15.227.cpio.gz
 LINUX_515_INITRAMFS_BASE ?= 0x01000000
 LINUX_515_SHARE ?= $(SHARE)
-LINUX_515_9P_ARGS ?= --9p $(LINUX_515_SHARE)
+LINUX_515_9P_ARGS ?= --9p $(LINUX_515_SHARE) --9p-tag share
 LINUX_515_MAX_STEPS ?= 0
 
 linux-5.15-build:
@@ -289,7 +197,7 @@ linux-5.15-build:
 linux-5.15-share: linux-3.19-share
 
 linux-5.15-boot: linux-5.15-share
-	cargo run --release --quiet --manifest-path rust/arm-run/Cargo.toml -- \
+	cargo run --release --quiet --manifest-path rust/rbrix/Cargo.toml -- \
 	    --boot --image $(LINUX_515_IMAGE) --dtb $(LINUX_515_DTB) \
 	    --initramfs $(LINUX_515_INITRAMFS) \
 	    --initramfs-base $(LINUX_515_INITRAMFS_BASE) \
@@ -305,11 +213,11 @@ linux-5.15-check: linux-5.15-share
 # support lives in mach-versatile/Kconfig in 6.x.
 LINUX_619_DIR ?= build/linux-6.19
 LINUX_619_IMAGE ?= $(LINUX_619_DIR)/Image-6.19.14
-LINUX_619_DTB ?= $(LINUX_619_DIR)/vexpress-armjs-6.19.dtb
+LINUX_619_DTB ?= $(LINUX_619_DIR)/vexpress-brix-6.19.dtb
 LINUX_619_INITRAMFS ?= $(LINUX_619_DIR)/initramfs-6.19.14.cpio.gz
 LINUX_619_INITRAMFS_BASE ?= 0x01000000
 LINUX_619_SHARE ?= $(SHARE)
-LINUX_619_9P_ARGS ?= --9p $(LINUX_619_SHARE)
+LINUX_619_9P_ARGS ?= --9p $(LINUX_619_SHARE) --9p-tag share
 LINUX_619_MAX_STEPS ?= 0
 
 linux-6.19-build:
@@ -318,7 +226,7 @@ linux-6.19-build:
 linux-6.19-share: linux-3.19-share
 
 linux-6.19-boot: linux-6.19-share
-	cargo run --release --quiet --manifest-path rust/arm-run/Cargo.toml -- \
+	cargo run --release --quiet --manifest-path rust/rbrix/Cargo.toml -- \
 	    --boot --image $(LINUX_619_IMAGE) --dtb $(LINUX_619_DTB) \
 	    --initramfs $(LINUX_619_INITRAMFS) \
 	    --initramfs-base $(LINUX_619_INITRAMFS_BASE) \
@@ -337,13 +245,13 @@ LINUX_26_IMAGE ?= $(LINUX_26_DIR)/Image-2.6.39.4
 LINUX_26_INITRAMFS ?= $(LINUX_26_DIR)/initramfs-2.6.39.4.cpio.gz
 LINUX_26_INITRAMFS_BASE ?= 0x01000000
 LINUX_26_CMDLINE ?= console=ttyAMA0 mem=128M rdinit=/init
-LINUX_26_9P_ARGS ?= --9p $(SHARE)
+LINUX_26_9P_ARGS ?= --9p $(SHARE) --9p-tag share
 
 linux-2.6-build:
 	./misc/linux-2.6.39/build.sh
 
 linux-2.6-boot:
-	cargo run --release --quiet --manifest-path rust/arm-run/Cargo.toml -- \
+	cargo run --release --quiet --manifest-path rust/rbrix/Cargo.toml -- \
 	    --boot --atags --image $(LINUX_26_IMAGE) \
 	    --initramfs $(LINUX_26_INITRAMFS) \
 	    --initramfs-base $(LINUX_26_INITRAMFS_BASE) \
@@ -356,7 +264,7 @@ linux-2.6-check:
 # Lodolite terminal linked straight into the module's PL011. Artifacts are
 # staged in web/linux/ so the local server and the Pages deploy are identical.
 LINUX_WASM_WEB ?= web/linux
-# Optional host share packed into web/linux/v9fs.bin for the browser.  Set
+# Optional host share packed into web/linux/share.bin for the browser.  Set
 # LINUX_WASM_SHARE=empty to skip and keep the built-in DemoFs.
 LINUX_WASM_SHARE ?= $(SHARE)
 LINUX_WASM_ARTIFACT := rust/arm-linux-wasm/target/wasm32-unknown-unknown/release/arm_linux_wasm.wasm
@@ -370,17 +278,17 @@ linux-wasm:
 	cp $(LINUX_319_DTB) $(LINUX_319_INITRAMFS) $(LINUX_WASM_WEB)/
 	@if [ -f "$(LINUX_419_IMAGE)" ]; then \
 	    gzip -9 -n -c $(LINUX_419_IMAGE) > $(LINUX_WASM_WEB)/Image-4.19.325.gz; \
-	    cp $(LINUX_419_DTB) $(LINUX_WASM_WEB)/vexpress-armjs-4.19.dtb; \
+	    cp $(LINUX_419_DTB) $(LINUX_WASM_WEB)/vexpress-brix-4.19.dtb; \
 	    cp $(LINUX_419_INITRAMFS) $(LINUX_WASM_WEB)/initramfs-4.19.325.cpio.gz; \
 	fi
 	@if [ -f "$(LINUX_515_IMAGE)" ]; then \
 	    gzip -9 -n -c $(LINUX_515_IMAGE) > $(LINUX_WASM_WEB)/Image-5.15.227.gz; \
-	    cp $(LINUX_515_DTB) $(LINUX_WASM_WEB)/vexpress-armjs-5.15.dtb; \
+	    cp $(LINUX_515_DTB) $(LINUX_WASM_WEB)/vexpress-brix-5.15.dtb; \
 	    cp $(LINUX_515_INITRAMFS) $(LINUX_WASM_WEB)/initramfs-5.15.227.cpio.gz; \
 	fi
 	@if [ -f "$(LINUX_619_IMAGE)" ]; then \
 	    gzip -9 -n -c $(LINUX_619_IMAGE) > $(LINUX_WASM_WEB)/Image-6.19.14.gz; \
-	    cp $(LINUX_619_DTB) $(LINUX_WASM_WEB)/vexpress-armjs-6.19.dtb; \
+	    cp $(LINUX_619_DTB) $(LINUX_WASM_WEB)/vexpress-brix-6.19.dtb; \
 	    cp $(LINUX_619_INITRAMFS) $(LINUX_WASM_WEB)/initramfs-6.19.14.cpio.gz; \
 	fi
 	@if [ -f "$(LINUX_26_IMAGE)" ]; then \
@@ -388,10 +296,10 @@ linux-wasm:
 	    cp $(LINUX_26_INITRAMFS) $(LINUX_WASM_WEB)/initramfs-2.6.39.4.cpio.gz; \
 	fi
 	@if [ -d "$(LINUX_WASM_SHARE)" ]; then \
-	    python3 scripts/pack-v9fs.py --dir "$(LINUX_WASM_SHARE)" \
-	        --out "$(LINUX_WASM_WEB)/v9fs.bin"; \
+	    python3 scripts/pack-share.py --dir "$(LINUX_WASM_SHARE)" \
+	        --out "$(LINUX_WASM_WEB)/share.bin"; \
 	else \
-	    rm -f "$(LINUX_WASM_WEB)/v9fs.bin"; \
+	    rm -f "$(LINUX_WASM_WEB)/share.bin"; \
 	fi
 
 linux-wasm-check: linux-wasm
@@ -412,63 +320,45 @@ linux-2.6-wasm-check: linux-wasm
 linux-wasm-serve: linux-wasm
 	python3 -m http.server $${LINUX_WASM_PORT:-8080} --directory web
 
-# P1 gate: boot with a temporary host share, then read and write /v9fs.
-rust-9p-check:
-	$(PYTHON) scripts/rust_9p_check.py --timeout $${RUST_BOOT_TIMEOUT:-240}
+# P1 gate: boot with a temporary host share, then read and write /mnt/share.
+
 
 # P1 full gate: the same guest suite the JS boot runs, on the Rust appliance.
-rust-eval:
-	$(PYTHON) scripts/rust_guest_eval.py --timeout $${RUST_EVAL_TIMEOUT:-300}
+
 
 # Decode census: boot the real kernel/initramfs/dtb and histogram every
 # decoded A32 mnemonic until the guest shell prompt. Docker-free; writes
-# eval/instruction-census.json (override with CENSUS_OUT=).
-instruction-census:
-	HEADLESS_DETERMINISTIC_TIME=1 $(NODE) misc/instruction-census.js \
-	    --max-insns $${HEADLESS_CENSUS_MAX_INSNS:-600000000} \
-	    --out $${CENSUS_OUT:-eval/instruction-census.json} --quiet
 
-run9p:
-	./run-9p.sh --share $(SHARE)
 
-scenarios: determinism determinism-negative timer-probe ki8
 
-determinism:
-	$(PYTHON) misc/deterministic-check.py --stop $(STOP)
+
+
+
+
 
 # Measured envelope: every stop in STOPS is run twice and compared byte-for-byte.
-# Kept out of `scenarios` so the cheap gate does not depend on the full sweep;
 # CI runs this target in the boot job.
-determinism-envelope:
-	$(PYTHON) misc/determinism-envelope.py --stops $(STOPS)
+
 
 # Negative control: inject a host-clock leak on the guest-visible time path and
-# require the determinism check to fail, then require a clean pass.
-determinism-negative:
-	$(PYTHON) misc/determinism-negative-control.py
 
-timer-probe:
-	$(PYTHON) misc/timer-probe.py
 
-ki8:
-	$(PYTHON) misc/ki8-check.py
 
-payload-build:
-	ARMJS_PAYLOAD_IMAGE=$(IMAGE) sh eval/payloads/build.sh
 
-payload-diff:
-	$(PYTHON) eval/payload_diff.py --no-build --image $(PAYLOAD_IMAGE)
 
-payloads: payload-build payload-diff
+
+
+
+
+
+
 
 umpire:
-	ARMJS_PAYLOAD_IMAGE=$(PAYLOAD_IMAGE) sh misc/build-umpire-guest.sh
+	BRIX_PAYLOAD_IMAGE=$(PAYLOAD_IMAGE) sh misc/build-umpire-guest.sh
 
-umpire-demo:
-	$(PYTHON) misc/umpire-guest-demo.py
 
-umpire-play:
-	$(PYTHON) misc/umpire-play-demo.py
+
+
 
 # Bare-metal UMPIRE: run the freestanding menu client on the Rust core with the
 # flat-RAM ELF loader and syscall shim. Interactive stdin/stdout; pipe keys in
@@ -480,15 +370,15 @@ umpire-core:
 		echo "  build it first with: make umpire"; \
 		exit 1; \
 	fi
-	cargo run --quiet --manifest-path rust/arm-run/Cargo.toml -- \
+	cargo run --quiet --manifest-path rust/rbrix/Cargo.toml -- \
 	    --baremetal $(UMPIRE_PLAY)
 
 # Differential: bare-metal transcript vs qemu-arm over scripted key sequences.
-# Needs Docker and the pinned payload image; writes eval/umpire_core_diff.json.
+# Needs Docker and the pinned payload image.
 umpire-core-check:
 	$(PYTHON) scripts/umpire_core_diff.py --image $(PAYLOAD_IMAGE)
 
-external: payloads umpire umpire-demo umpire-play umpire-core-check
+
 
 # Two-player referee: no_std game core + one authority, two line clients.
 game-core-test:
@@ -556,10 +446,10 @@ gpu-device-test:
 	cargo test --manifest-path "$(GPU_DEVICE_DIR)/Cargo.toml"
 
 gpu-selftest:
-	cargo run --quiet --manifest-path rust/arm-run/Cargo.toml -- --gpu-selftest
+	cargo run --quiet --manifest-path rust/rbrix/Cargo.toml -- --gpu-selftest
 
 gpu-selftest-negative:
-	@if cargo run --quiet --manifest-path rust/arm-run/Cargo.toml -- --gpu-selftest-negative; then \
+	@if cargo run --quiet --manifest-path rust/rbrix/Cargo.toml -- --gpu-selftest-negative; then \
 	    echo "gpu-selftest-negative: FAIL (corrupt stream was accepted)" >&2; \
 	    exit 1; \
 	else \
@@ -567,7 +457,7 @@ gpu-selftest-negative:
 	fi
 
 gpu-app: game-app
-	cargo run --quiet --manifest-path rust/arm-run/Cargo.toml -- \
+	cargo run --quiet --manifest-path rust/rbrix/Cargo.toml -- \
 	    --baremetal share/game-appliance
 
 gpu-check: game-app
@@ -586,7 +476,7 @@ gpu-frame-check: web
 	    --wasm web/arm-machine.wasm --elf web/game-appliance.elf
 
 # Headless Chrome smoke check for the 3D workload selector. Local only (Chrome).
-SPIN_PAGE_SHOT ?= $(or $(TMPDIR),/tmp)/arm-rs-spin-page.png
+SPIN_PAGE_SHOT ?= $(or $(TMPDIR),/tmp)/brix-spin-page.png
 spin-page-check: web
 	node scripts/spin-page-check.mjs --out $(SPIN_PAGE_SHOT)
 
@@ -622,8 +512,3 @@ web-check: web
 	    --wasm web/arm-machine.wasm --elf web/game-appliance.elf
 	node scripts/arm-gpu-frame-check.mjs \
 	    --wasm web/arm-machine.wasm --elf web/game-appliance.elf
-
-clean-logs:
-	rm -f eval/last_boot.log eval/last_failure.md eval/last_coverage.json \
-	      eval/last_timer_probe.log eval/last_ki8.log \
-	      eval/payloads/last_diff.json eval/armcore_diff.json

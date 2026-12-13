@@ -41,7 +41,7 @@ const armStatus = document.getElementById("arm-status");
 const armDims = document.getElementById("arm-dims");
 const armHash = document.getElementById("arm-hash");
 const armVerdict = document.getElementById("arm-verdict");
-const armRunButton = document.getElementById("arm-run");
+const armRunButton = document.getElementById("rbrix");
 const armError = document.getElementById("arm-error");
 
 const humanCanvas = document.getElementById("human-canvas");

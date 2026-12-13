@@ -1,0 +1,23 @@
+[package]
+name = "rbrix"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR GPL-2.0-only"
+description = "Lodolite Brix — Rust Brix ARM state machine and Linux runner"
+repository = "https://github.com/jpeckenpaugh/arm-rs-livive-net"
+readme = "README.md"
+keywords = ["arm", "emulator", "linux", "state-machine", "rbrix"]
+categories = ["emulators", "command-line-utilities"]
+homepage = "https://arm-rs.livive.net/"
+
+[[bin]]
+name = "rbrix"
+path = "src/main.rs"
+
+[dependencies]
+arm-core = { package = "ldlt-arm-core", version = "0.1.0" }
+arm-devs = { package = "ldlt-arm-devs", version = "0.1.0" }
+arm9p = { package = "ldlt-arm9p", version = "0.1.0" }
+gpu-device = { package = "ldlt-gpu-device", version = "0.1.0" }
+gpu-protocol = { package = "ldlt-gpu-protocol", version = "0.1.0" }
+

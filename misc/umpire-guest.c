@@ -1,5 +1,5 @@
 /*
- * UMPIRE RPS-0 guest client for the arm-js Linux guest.
+ * UMPIRE RPS-0 guest client for the Brix Linux guest.
  *
  * Freestanding ARM (EABI) binary: no libc, raw `svc #0` syscalls, static
  * buffers. The authority and canonical event rendering live in
@@ -9,7 +9,7 @@
  * Build with misc/build-umpire-guest.sh.
  *
  * Usage in the guest:
- *   /v9fs/umpire-guest < /v9fs/basic.jsonl
+ *   /mnt/share/umpire-guest < /mnt/share/basic.jsonl
  * or interactively type one JSON intent per line:
  *   {"intent":"new_match","seed":42,"rounds":5}
  *   {"intent":"play_move","move":"R"}

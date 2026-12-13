@@ -8,4 +8,4 @@ share_dir = "./share"
 
 [web]
 port = 8181
-entry = "arm-js.html"
+entry = "index.html"

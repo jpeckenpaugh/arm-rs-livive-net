@@ -1,4 +1,5 @@
-// Linux (2.6.39.4, 3.19.8, 4.19.325, 5.15.227, or 6.19.14) on the Rust A32 core, compiled to wasm32.
+// Linux (2.6.39.4, 3.19.8, 4.19.325, 5.15.227, or 6.19.14) on Lodolite Brix
+// (Rust Brix / rbrix), the Rust A32 core compiled to wasm32.
 //
 // The wasm module owns the whole machine (128 MiB machine, PL011, SP804, GIC) and
 // the Lodolite terminal. This file only:
@@ -7,6 +8,13 @@
 //   3. schedules bounded `linux_run` slices,
 //   4. maps browser keys to bytes and blits the framebuffer,
 //   5. resizes the terminal grid (with guest stty sync) and fits the canvas.
+
+import {
+  snapshotSupported,
+  tryRestoreSnapshot,
+  captureSnapshot,
+  clearSnapshots,
+} from "./snapshot.js";
 
 const KERNELS = {
   "2.6": {
@@ -19,28 +27,28 @@ const KERNELS = {
   "3.19": {
     label: "3.19.8",
     image: "Image-3.19.8.gz",
-    dtb: "vexpress-armjs-3.19.dtb",
+    dtb: "vexpress-brix-3.19.dtb",
     initramfs: "initramfs-3.19.8.cpio.gz",
     initramfsBase: 0x00800000,
   },
   "4.19": {
     label: "4.19.325",
     image: "Image-4.19.325.gz",
-    dtb: "vexpress-armjs-4.19.dtb",
+    dtb: "vexpress-brix-4.19.dtb",
     initramfs: "initramfs-4.19.325.cpio.gz",
     initramfsBase: 0x01000000,
   },
   "5.15": {
     label: "5.15.227",
     image: "Image-5.15.227.gz",
-    dtb: "vexpress-armjs-5.15.dtb",
+    dtb: "vexpress-brix-5.15.dtb",
     initramfs: "initramfs-5.15.227.cpio.gz",
     initramfsBase: 0x01000000,
   },
   "6.19": {
     label: "6.19.14",
     image: "Image-6.19.14.gz",
-    dtb: "vexpress-armjs-6.19.dtb",
+    dtb: "vexpress-brix-6.19.dtb",
     initramfs: "initramfs-6.19.14.cpio.gz",
     initramfsBase: 0x01000000,
   },
@@ -65,8 +73,9 @@ const ASSETS =
       ];
 
 // Cache-buster for every Linux asset. Bump with the index.html script tag when
-// a kernel/initramfs/share changes; GitHub Pages serves the old copy for hours.
-const ASSET_VERSION = "20261213i";
+// a kernel/initramfs/DTB/share changes; GitHub Pages serves the old copy for
+// hours.
+const ASSET_VERSION = "20261213l";
 
 // Terminal viewport choices. The wasm terminal is compiled for 132x50 max.
 const SIZES = {
@@ -99,6 +108,14 @@ const SPEEDS = {
 };
 const DEFAULT_SPEED = "balanced";
 
+// While the guest is still booting, ignore the Speed selector and burn a much
+// larger frame budget. Once the shell prompt appears the selected Speed takes
+// over again; guest time and the Clock setting are untouched.
+const BOOT_TURBO = { label: "Turbo boot", frameMs: 30, sliceMs: 16, maxSlices: 1200 };
+const BOOT_BLIT_MS = 250;
+const BOOT_STATUS_MS = 500;
+const BOOT_PROMPT_POLL_MS = 250;
+
 // Guest time per retired instruction. 1000 ns is the historical 1 MHz
 // instruction rate; this is an emulated time scale, not a CPU hardware clock.
 const CLOCKS = {
@@ -109,36 +126,49 @@ const CLOCKS = {
 };
 const DEFAULT_CLOCK = "1";
 
-function stored(key, fallback) {
+// Browser settings use `brix-linux-*`. Writes go only to the new key.
+const STORAGE_PREFIX = "brix-linux-";
+
+function storedMigrated(name, fallback) {
   try {
-    const value = localStorage.getItem(key);
+    const value = localStorage.getItem(`${STORAGE_PREFIX}${name}`);
+    if (value !== null) return value;
+  } catch {
+    // Private mode / storage disabled: fall through to the default.
+  }
+  return fallback;
+}
+
+function storePref(name, value) {
+  try {
+    localStorage.setItem(`${STORAGE_PREFIX}${name}`, value);
+  } catch {
+    // Private mode / storage disabled: the view still works for this session.
+  }
+}
+
+function stored(name, fallback) {
+  try {
+    const value = localStorage.getItem(`${STORAGE_PREFIX}${name}`);
     return value === null ? fallback : value;
   } catch {
     return fallback;
   }
 }
 
-function store(key, value) {
-  try {
-    localStorage.setItem(key, value);
-  } catch {
-    // Private mode / storage disabled: the view still works for this session.
-  }
-}
-
 const query = new URLSearchParams(location.search);
 const requestedSize = query.get("size");
-const savedSize = stored("armrs-linux-size", DEFAULT_SIZE);
+const savedSize = storedMigrated("size", DEFAULT_SIZE);
 let sizeKey = SIZES[requestedSize]
   ? requestedSize
   : SIZES[savedSize]
     ? savedSize
     : DEFAULT_SIZE;
-let fit = query.get("fit") === "1" || (query.get("fit") === null && stored("armrs-linux-fit", "0") === "1");
+let fit = query.get("fit") === "1" || (query.get("fit") === null && storedMigrated("fit", "0") === "1");
 
 const ramTiers = RAM_TIERS[KERNEL_KEY] || RAM_TIERS[DEFAULT_KERNEL];
 const requestedRam = Number(query.get("ram"));
-const savedRam = Number(stored("armrs-linux-ram", "0"));
+const savedRam = Number(storedMigrated("ram", "0"));
 let ramMb = ramTiers.includes(requestedRam)
   ? requestedRam
   : ramTiers.includes(savedRam)
@@ -146,15 +176,19 @@ let ramMb = ramTiers.includes(requestedRam)
     : DEFAULT_RAM[KERNEL_KEY];
 
 const requestedSpeed = query.get("speed");
-const savedSpeed = stored("armrs-linux-speed", DEFAULT_SPEED);
+const savedSpeed = storedMigrated("speed", DEFAULT_SPEED);
 let speedKey = SPEEDS[requestedSpeed]
   ? requestedSpeed
   : SPEEDS[savedSpeed]
     ? savedSpeed
     : DEFAULT_SPEED;
 
+// Turbo boot is on unless the user turned it off. It is a host scheduler
+// preference only.
+let bootTurbo = stored("boot-turbo", "1") !== "0";
+
 const requestedClock = query.get("clock");
-const savedClock = stored("armrs-linux-clock", DEFAULT_CLOCK);
+const savedClock = storedMigrated("clock", DEFAULT_CLOCK);
 let clockKey = CLOCKS[requestedClock]
   ? requestedClock
   : CLOCKS[savedClock]
@@ -182,9 +216,13 @@ const fitToggle = document.getElementById("fit");
 const terminalInput = document.getElementById("terminal-input");
 const keyBar = document.getElementById("keybar");
 const keysButton = document.getElementById("keys");
+const bootTurboToggle = document.getElementById("boot-turbo");
+const sleepButton = document.getElementById("sleep");
+const snapshotButton = document.getElementById("snapshot");
+const clearSnapshotButton = document.getElementById("clear-snapshot");
 
 // Reflect the selected kernel in the title, heading, and selector.
-document.title = `Linux ${KERNEL.label} on arm-rs (wasm32)`;
+document.title = `Linux ${KERNEL.label} on Lodolite Brix (wasm32)`;
 if (versionEl) versionEl.textContent = KERNEL.label;
 if (kernelSelect) {
   kernelSelect.value = KERNEL_KEY;
@@ -203,7 +241,7 @@ if (sizeSelect) {
     const key = SIZES[sizeSelect.value] ? sizeSelect.value : DEFAULT_SIZE;
     sizeKey = key;
     setTerminalSize(key);
-    store("armrs-linux-size", key);
+    storePref("size", key);
     updateQuery();
     focusTerminal();
   });
@@ -218,7 +256,7 @@ if (ramSelect) {
     const next = Number(ramSelect.value);
     if (!ramTiers.includes(next)) return;
     ramMb = next;
-    store("armrs-linux-ram", String(ramMb));
+    storePref("ram", String(ramMb));
     updateQuery();
     location.reload();
   });
@@ -228,7 +266,7 @@ if (speedSelect) {
   speedSelect.value = speedKey;
   speedSelect.addEventListener("change", () => {
     speedKey = SPEEDS[speedSelect.value] ? speedSelect.value : DEFAULT_SPEED;
-    store("armrs-linux-speed", speedKey);
+    storePref("speed", speedKey);
     updateQuery();
     focusTerminal();
   });
@@ -238,9 +276,18 @@ if (clockSelect) {
   clockSelect.value = clockKey;
   clockSelect.addEventListener("change", () => {
     clockKey = CLOCKS[clockSelect.value] ? clockSelect.value : DEFAULT_CLOCK;
-    store("armrs-linux-clock", clockKey);
+    storePref("clock", clockKey);
     updateQuery();
     location.reload();
+  });
+}
+
+if (bootTurboToggle) {
+  bootTurboToggle.checked = bootTurbo;
+  bootTurboToggle.addEventListener("change", () => {
+    bootTurbo = bootTurboToggle.checked;
+    storePref("boot-turbo", bootTurbo ? "1" : "0");
+    focusTerminal();
   });
 }
 
@@ -248,7 +295,7 @@ if (fitToggle) {
   fitToggle.checked = fit;
   fitToggle.addEventListener("change", () => {
     fit = fitToggle.checked;
-    store("armrs-linux-fit", fit ? "1" : "0");
+    storePref("fit", fit ? "1" : "0");
     updateQuery();
     applyFit();
     focusTerminal();
@@ -267,16 +314,24 @@ let fbH = 0;
 let image = null;
 
 let running = false;
+let booted = false;
+let asleep = false;
 let chunk = 250_000;
 let lastPerfAt = 0;
 let lastPerfSteps = 0;
 let focused = false;
 
 let rafPending = false;
+let rafId = 0;
 let idleTimer = 0;
 let lastOutputAt = 0;
 let lastInputAt = 0;
 let lastOutputSeq = 0;
+let lastBlitAt = 0;
+let lastBootStatusAt = 0;
+let lastPromptPollAt = 0;
+let capturingSnapshot = false;
+let statusHoldUntil = 0;
 
 // When the shell is idle the guest spins in its kernel idle loop. Keep guest
 // time roughly real-time (~1M steps/s) instead of pinning a core at 30M/s.
@@ -285,6 +340,18 @@ const IDLE_STEP = 250_000;
 const IDLE_DELAY_MS = 250;
 
 reloadButton.addEventListener("click", () => location.reload());
+if (sleepButton) sleepButton.addEventListener("click", toggleSleep);
+if (snapshotButton) snapshotButton.addEventListener("click", saveSnapshot);
+if (clearSnapshotButton) clearSnapshotButton.addEventListener("click", clearSavedSnapshots);
+
+// Sleeping in a hidden tab keeps a backgrounded page from burning CPU. Coming
+// back does not auto-wake: the status text asks for a click or keypress so the
+// guest never resumes without a user gesture.
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden" && running && !asleep) {
+    sleepNow();
+  }
+});
 
 // --- Terminal focus and mobile keyboard input ------------------------------
 // A canvas cannot summon a soft keyboard, so keyboard focus lives in the
@@ -297,6 +364,7 @@ let pendingComposition = null;
 let lastBarPressAt = 0;
 
 function focusTerminal() {
+  wakeFromSleep();
   if (!terminalInput) {
     canvas.focus();
     return;
@@ -422,7 +490,9 @@ function pressBarButton(button) {
 }
 
 function onTerminalKeydown(event) {
-  if (!running || composing || event.isComposing) return;
+  if (!running) return;
+  wakeFromSleep();
+  if (composing || event.isComposing) return;
   // Printable text goes through the `input` event, which also covers IME and
   // soft keyboards that report `Unidentified` in keydown.
   if (event.key.length === 1 && !event.ctrlKey && !event.altKey && !event.metaKey) {
@@ -435,7 +505,9 @@ function onTerminalKeydown(event) {
 }
 
 function onTerminalBeforeInput(event) {
-  if (!running || composing || event.isComposing) return;
+  if (!running) return;
+  wakeFromSleep();
+  if (composing || event.isComposing) return;
   if (event.inputType === "deleteContentBackward") {
     event.preventDefault();
     send(Uint8Array.of(0x7f));
@@ -451,6 +523,7 @@ function onTerminalBeforeInput(event) {
 
 function onTerminalInput(event) {
   if (!running) return;
+  wakeFromSleep();
   if (composing || event.isComposing) return;
   if (!terminalInput) return;
   const text = event.data ?? terminalInput.value;
@@ -472,7 +545,9 @@ function onCompositionStart() {
 
 function onCompositionEnd(event) {
   composing = false;
-  if (!running || !terminalInput) return;
+  if (!running) return;
+  wakeFromSleep();
+  if (!terminalInput) return;
   const text = event.data || terminalInput.value;
   terminalInput.value = "";
   if (!text) return;
@@ -484,6 +559,7 @@ function onCompositionEnd(event) {
 
 if (terminalInput) {
   terminalInput.addEventListener("focus", () => {
+    wakeFromSleep();
     syncFocusUI();
     try {
       stage.scrollIntoView({ block: "nearest" });
@@ -509,6 +585,7 @@ if (keyBar) {
     const button = event.target.closest("button");
     if (!button) return;
     event.preventDefault();
+    wakeFromSleep();
     lastBarPressAt = performance.now();
     pressBarButton(button);
     if (document.activeElement !== terminalInput) focusTerminal();
@@ -529,7 +606,7 @@ if (keyBar) {
 const coarsePointer =
   (typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches) ||
   navigator.maxTouchPoints > 0;
-const savedKeys = stored("armrs-linux-keys", null);
+const savedKeys = storedMigrated("keys", null);
 let keysVisible = savedKeys === null ? coarsePointer : savedKeys === "1";
 
 function applyKeysVisibility() {
@@ -539,7 +616,7 @@ function applyKeysVisibility() {
 
 function toggleKeys() {
   keysVisible = !keysVisible;
-  store("armrs-linux-keys", keysVisible ? "1" : "0");
+  storePref("keys", keysVisible ? "1" : "0");
   applyKeysVisibility();
 }
 
@@ -706,6 +783,10 @@ async function boot() {
   mem = wasm.memory;
   if (!mem) throw new Error("wasm module did not export memory");
 
+  booted = false;
+  asleep = false;
+  updateSleepUI();
+
   if (typeof wasm.linux_set_time_scale !== "function") {
     throw new Error("wasm module has no linux_set_time_scale export");
   }
@@ -729,6 +810,42 @@ async function boot() {
     }
   } else if (KERNEL.initramfsBase !== KERNELS[DEFAULT_KERNEL].initramfsBase) {
     throw new Error("wasm module has no linux_set_initramfs_base export");
+  }
+
+  const snapshots = snapshotIsSupported();
+  if (snapshotButton) snapshotButton.disabled = !snapshots;
+  if (clearSnapshotButton) clearSnapshotButton.disabled = !snapshots;
+  if (!snapshots) console.info("snapshots are not supported in this browser");
+
+  // A restored snapshot already owns the guest terminal, CPU, and RAM. Try it
+  // before touching the kernel/DTB/initramfs/share staging buffers, and never
+  // call linux_load/linux_boot/term_resize on this path.
+  if (snapshots) {
+    try {
+      setStatus("checking saved snapshot…");
+      if (await tryRestoreSnapshot(wasm, snapshotMeta())) {
+        mem = wasm.memory;
+        running = true;
+        booted = true;
+        asleep = false;
+        updateSleepUI();
+        // A restored terminal may arrive with its dirty flag clear; toggle the
+        // cursor once so term_render repaints the whole visible screen.
+        if (typeof wasm.term_blink === "function") wasm.term_blink(1);
+        syncCanvas();
+        blit();
+        lastOutputAt = lastInputAt = performance.now();
+        lastOutputSeq = wasm.linux_output_seq?.() ?? 0;
+        setStatus("restored snapshot · click the terminal and type", true);
+        statusHoldUntil = performance.now() + 6000;
+        startCursorBlink();
+        schedule();
+        return;
+      }
+    } catch (error) {
+      console.info(`snapshot restore skipped: ${error.message || error}`);
+      setStatus("snapshot restore failed; cold booting…");
+    }
   }
 
   const assetPtr = wasm.linux_asset_ptr();
@@ -761,22 +878,23 @@ async function boot() {
     if (rc !== 0) throw new Error(`${asset.label}: linux_load returned ${rc}`);
   }
 
-  // Optional: a packed copy of the host share/ directory.  The local
-  // `make linux-wasm` writes web/linux/v9fs.bin; a deployed build without it
-  // keeps the built-in DemoFs (README + hello.txt).
+  // Optional: a packed copy of the host share/ directory, mounted in the guest
+  // at /mnt/share over the 9P tag `share`. The local `make linux-wasm` writes
+  // web/linux/share.bin; a deployed build without it keeps the built-in DemoFs
+  // (README + hello.txt).
   if (typeof wasm.linux_share_cap === "function") {
     try {
-      setStatus("loading /v9fs…");
-      const bytes = await fetchBytes(`./v9fs.bin?v=${ASSET_VERSION}`, "v9fs");
+      setStatus("loading /mnt/share…");
+      const bytes = await fetchBytes(`./share.bin?v=${ASSET_VERSION}`, "share");
       const cap = wasm.linux_share_cap();
       if (bytes.length > cap) {
-        throw new Error(`v9fs bundle is ${bytes.length} bytes (cap ${cap})`);
+        throw new Error(`share bundle is ${bytes.length} bytes (cap ${cap})`);
       }
       bytesView(wasm.linux_share_ptr(), bytes.length).set(bytes);
       const loaded = wasm.linux_share_load(bytes.length);
       if (loaded !== 0) throw new Error(`linux_share_load returned ${loaded}`);
     } catch (err) {
-      console.info(`v9fs bundle not loaded: ${err.message}`);
+      console.info(`share bundle not loaded: ${err.message}`);
     }
   }
 
@@ -785,20 +903,134 @@ async function boot() {
 
   canvas.focus();
   running = true;
+  booted = false;
+  asleep = false;
+  updateSleepUI();
   setTerminalSize(sizeKey, { announce: true, boot: true });
   lastOutputAt = lastInputAt = performance.now();
   lastOutputSeq = 0;
+  lastBlitAt = 0;
+  lastBootStatusAt = 0;
+  lastPromptPollAt = 0;
   setStatus(`booting Linux ${KERNEL.label}…`);
+  startCursorBlink();
   schedule();
+}
 
+function startCursorBlink() {
   // Cursor blink, independent of guest output.
   let phase = false;
   setInterval(() => {
-    if (!running) return;
+    if (!running || asleep || capturingSnapshot) return;
     phase = !phase;
     wasm.term_blink(phase ? 1 : 0);
     blit();
   }, 530);
+}
+
+function snapshotMeta() {
+  return {
+    kernel: KERNEL_KEY,
+    ram: ramMb,
+    clock: clockKey,
+    size: sizeKey,
+    assetVersion: ASSET_VERSION,
+  };
+}
+
+function snapshotIsSupported() {
+  try {
+    return snapshotSupported();
+  } catch (error) {
+    console.info(`snapshot support check failed: ${error.message || error}`);
+    return false;
+  }
+}
+
+function formatBytes(bytes) {
+  if (!Number.isFinite(bytes) || bytes < 0) return "unknown size";
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1048576) return `${(bytes / 1024).toFixed(1)} KiB`;
+  return `${(bytes / 1048576).toFixed(1)} MiB`;
+}
+
+async function saveSnapshot() {
+  if (!running || !wasm) return;
+  if (!snapshotIsSupported()) {
+    setStatus("snapshots are not supported in this browser");
+    return;
+  }
+  if (!booted) {
+    setStatus("wait for the shell prompt before taking a snapshot");
+    return;
+  }
+  cancelScheduled();
+  capturingSnapshot = true;
+  if (snapshotButton) snapshotButton.disabled = true;
+  setStatus("saving snapshot…");
+  try {
+    const result = await captureSnapshot(wasm, snapshotMeta());
+    const saved = result?.savedAt ? ` · ${new Date(result.savedAt).toLocaleTimeString()}` : "";
+    const sleeping = asleep ? " · sleeping" : "";
+    setStatus(`snapshot saved · ${formatBytes(result?.bytes)}${saved}${sleeping}`, true);
+    statusHoldUntil = performance.now() + 6000;
+  } catch (error) {
+    console.error(error);
+    setStatus("snapshot failed; the guest is still running");
+    statusHoldUntil = performance.now() + 4000;
+  } finally {
+    capturingSnapshot = false;
+    if (snapshotButton) snapshotButton.disabled = false;
+    if (running && !asleep) schedule();
+  }
+}
+
+async function clearSavedSnapshots() {
+  if (!snapshotIsSupported()) {
+    setStatus("snapshots are not supported in this browser");
+    return;
+  }
+  if (clearSnapshotButton) clearSnapshotButton.disabled = true;
+  try {
+    await clearSnapshots();
+    setStatus("snapshot cleared · Reboot cold-boots");
+    statusHoldUntil = performance.now() + 6000;
+  } catch (error) {
+    console.error(error);
+    setStatus("could not clear the saved snapshot");
+    statusHoldUntil = performance.now() + 4000;
+  } finally {
+    if (clearSnapshotButton) clearSnapshotButton.disabled = false;
+  }
+}
+
+function updateSleepUI() {
+  if (!sleepButton) return;
+  sleepButton.textContent = asleep ? "Wake" : "Sleep";
+  sleepButton.setAttribute("aria-pressed", String(asleep));
+}
+
+function sleepNow() {
+  if (!running || asleep) return;
+  asleep = true;
+  cancelScheduled();
+  updateSleepUI();
+  setStatus("sleeping · click the terminal or press a key to wake");
+}
+
+function wakeFromSleep() {
+  if (!asleep) return;
+  asleep = false;
+  updateSleepUI();
+  if (booted) setStatus("awake · click the terminal and type", true);
+  else setStatus(`booting Linux ${KERNEL.label}…`);
+  schedule();
+}
+
+function toggleSleep() {
+  if (!running) return;
+  if (asleep) wakeFromSleep();
+  else sleepNow();
 }
 
 function blit() {
@@ -810,15 +1042,32 @@ function blit() {
 }
 
 function schedule() {
-  if (!running || rafPending) return;
+  if (!running || asleep || rafPending) return;
   rafPending = true;
-  requestAnimationFrame(() => {
+  rafId = requestAnimationFrame(() => {
     rafPending = false;
+    rafId = 0;
     pump();
   });
 }
 
+function cancelScheduled() {
+  if (rafId) {
+    cancelAnimationFrame(rafId);
+    rafId = 0;
+  }
+  rafPending = false;
+  if (idleTimer) {
+    clearTimeout(idleTimer);
+    idleTimer = 0;
+  }
+}
+
 function wake() {
+  if (asleep) {
+    wakeFromSleep();
+    return;
+  }
   if (idleTimer) {
     clearTimeout(idleTimer);
     idleTimer = 0;
@@ -826,8 +1075,43 @@ function wake() {
   schedule();
 }
 
+// Read the visible terminal grid through the wasm scratch buffer. This is the
+// same mechanism the paste path uses for JS <-> wasm bytes, so it never needs a
+// second view of the guest's terminal state.
+function visibleTermText() {
+  if (!wasm || typeof wasm.term_text !== "function") return "";
+  const cap = Math.min(wasm.scratch_cap(), 16 * 1024);
+  const len = wasm.term_text(cap);
+  if (!len) return "";
+  return decoder.decode(bytesView(wasm.scratch_ptr(), len));
+}
+
+function sawShellPrompt() {
+  const text = visibleTermText();
+  if (!text) return false;
+  const lines = text.split("\n").map((line) => line.trimEnd());
+  while (lines.length && lines[lines.length - 1].trim() === "") lines.pop();
+  const last = lines.length ? lines[lines.length - 1].trim() : "";
+  if (last === "~ #") return true;
+  return /(^|\n)\s*~\s*#\s*$/.test(text);
+}
+
+function pollBootPrompt(now) {
+  if (booted) return;
+  if (now - lastPromptPollAt < BOOT_PROMPT_POLL_MS) return;
+  lastPromptPollAt = now;
+  if (!sawShellPrompt()) return;
+  booted = true;
+  lastBlitAt = now;
+  blit();
+  setStatus(
+    `running · ${SPEEDS[speedKey].label} speed · click the terminal and type`,
+    true,
+  );
+}
+
 function pump() {
-  if (!running) return;
+  if (!running || asleep) return;
   const frameStart = performance.now();
 
   const seq = wasm.linux_output_seq();
@@ -836,7 +1120,12 @@ function pump() {
     lastOutputAt = frameStart;
   }
 
+  if (!booted) pollBootPrompt(frameStart);
+
+  // Idle throttling only applies once the shell prompt is up: do not slow a
+  // boot that happens to pause for more than two seconds between messages.
   if (
+    booted &&
     frameStart - lastOutputAt > IDLE_AFTER_MS &&
     frameStart - lastInputAt > IDLE_AFTER_MS
   ) {
@@ -852,7 +1141,8 @@ function pump() {
 
   let slices = 0;
   let status = STATUS_BUDGET;
-  const speed = SPEEDS[speedKey];
+  const turboBooting = !booted && bootTurbo;
+  const speed = turboBooting ? BOOT_TURBO : SPEEDS[speedKey];
 
   do {
     const t0 = performance.now();
@@ -869,7 +1159,13 @@ function pump() {
     if (status === STATUS_FAULT) break;
   } while (performance.now() - frameStart < speed.frameMs && slices < speed.maxSlices);
 
-  blit();
+  const now = performance.now();
+  // During turbo boot the framebuffer is mostly scrolling text; cap blits so
+  // the extra CPU goes to the guest, but keep the canvas visibly alive.
+  if (!turboBooting || now - lastBlitAt >= BOOT_BLIT_MS) {
+    blit();
+    lastBlitAt = now;
+  }
   report(status);
 
   if (status === STATUS_FAULT) {
@@ -878,6 +1174,16 @@ function pump() {
     faultEl.textContent = `guest fault ${code} at pc 0x${wasm.linux_pc().toString(16)}`;
     setStatus("stopped");
     return;
+  }
+
+  if (!booted) {
+    pollBootPrompt(now);
+    if (!booted && now - lastBootStatusAt >= BOOT_STATUS_MS) {
+      lastBootStatusAt = now;
+      setStatus(
+        `booting Linux ${KERNEL.label}… ${(wasm.linux_steps() / 1e6).toFixed(1)}M steps`,
+      );
+    }
   }
 
   schedule();
@@ -893,7 +1199,12 @@ function report(status) {
     lastPerfAt = now;
     lastPerfSteps = steps;
   }
-  if (status === STATUS_BUDGET && steps > 1_000_000) {
+  if (
+    booted &&
+    status === STATUS_BUDGET &&
+    steps > 1_000_000 &&
+    now >= statusHoldUntil
+  ) {
     setStatus("running · click the terminal and type", true);
   }
 }
@@ -963,6 +1274,7 @@ function keyToBytes(event) {
 
 window.addEventListener("keydown", (event) => {
   if (!running) return;
+  wakeFromSleep();
   // The hidden terminal input owns its own key path; the header controls keep
   // their native keyboard behavior (Tab navigation, Space/Enter activation).
   if (
@@ -992,9 +1304,13 @@ window.addEventListener("paste", (event) => {
   pasteText(text);
 });
 
+updateSleepUI();
+
 boot().catch((error) => {
   console.error(error);
   running = false;
+  asleep = false;
+  updateSleepUI();
   setStatus("failed to start");
   faultEl.textContent = String(error.message || error);
 });

@@ -2,7 +2,7 @@
 """Verify the arm-rs GPU appliance demo end to end.
 
 Positive mode builds nothing itself: the caller (`make gpu-check`) depends on
-`game-app`, then this script runs the real ARM appliance ELF on `arm-run`
+`game-app`, then this script runs the real ARM appliance ELF on `rbrix`
 with the scripted menu input `9`, Enter, `q`, strips ANSI/OSC, and requires the
 pinned 128x128 frame hash. Negative mode runs the host corrupt-stream control
 and requires a non-zero exit.
@@ -38,7 +38,7 @@ def main():
     parser.add_argument("--elf", default="share/game-appliance")
     parser.add_argument("--hash", default=DEFAULT_HASH)
     parser.add_argument("--input", default=DEFAULT_INPUT)
-    parser.add_argument("--manifest", default="rust/arm-run/Cargo.toml")
+    parser.add_argument("--manifest", default="rust/rbrix/Cargo.toml")
     parser.add_argument("--max-steps", type=int, default=50_000_000)
     parser.add_argument(
         "--negative",
@@ -78,7 +78,7 @@ def main():
     expected = f"GPU bytes={EXPECT_BYTES} frame hash {args.hash}"
     failures = []
     if result.returncode != 0:
-        failures.append(f"arm-run exited {result.returncode}")
+        failures.append(f"rbrix exited {result.returncode}")
     if "GPU OK" not in clean:
         failures.append("missing 'GPU OK'")
     if expected not in clean:

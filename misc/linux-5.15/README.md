@@ -1,4 +1,4 @@
-# Linux 5.15.227 for the arm-rs Rust ARM machine
+# Linux 5.15 for Lodolite Brix (Rust Brix)
 
 5.15 is the LTS after 4.19 and runs on the same Versatile Express A9 board.
 It boots on `ldlt-arm-core` + `ldlt-arm-devs` with a 128 MiB guest and the
@@ -21,7 +21,7 @@ downloads `linux-5.15.227.tar.xz` (SHA-256 pinned in
 
 ```text
 build/linux-5.15/Image-5.15.227               9,618,804 bytes
-build/linux-5.15/vexpress-armjs-5.15.dtb          3,275 bytes
+build/linux-5.15/vexpress-brix-5.15.dtb          3,275 bytes
 build/linux-5.15/initramfs-5.15.227.cpio.gz     359,282 bytes
 build/linux-5.15/config-5.15.227
 build/linux-5.15/build-info.txt
@@ -33,7 +33,7 @@ not needed.
 
 ## Kernel config
 
-`vexpress_defconfig` plus the arm-rs overrides:
+`vexpress_defconfig` plus the Lodolite Brix overrides:
 
 - `SMP=n`, `NR_CPUS=1`, `VMSPLIT_3G`, `ARM_LPAE=n`, `THUMB2_KERNEL=n`
 - `VFP=n`, `NEON=n`, `CPU_IDLE=n`, `OABI_COMPAT=n`, `FPE_NWFPE=n`
@@ -60,7 +60,7 @@ build failures.
 
 ## Device tree
 
-`vexpress-armjs-5.15.dts.in` is deliberately minimal: CPU, GIC, 128 MiB RAM,
+`vexpress-brix-5.15.dts.in` is deliberately minimal: CPU, GIC, 128 MiB RAM,
 PL011, SP804 and virtio-9p. The UART and timer use fixed clocks (24 MHz and
 1 MHz), so the console and clocksource do not depend on the SP810/VExpress
 config-bridge. There is no `arm,vexpress,config-bus`, `sysreg`, `dcc` or
@@ -87,8 +87,8 @@ workaround, not a change to the committed kernel tarball. Once the core models
 BusyBox v1.38.0 (2026-12-12 09:41:26 UTC) multi-call binary.
 ~ # echo $((6*7))
 42
-~ # mount | grep v9fs
-armjs on /v9fs type 9p (rw,sync,dirsync,relatime,access=user,msize=65536,trans=virtio,version=9p2000.u)
+~ # mount | grep /mnt/share
+share on /mnt/share type 9p (rw,sync,dirsync,relatime,access=user,msize=65536,trans=virtio,version=9p2000.u)
 ```
 
 Native `--stop-at-shell`: 317,546,448 steps, `undefined=0`:

@@ -1,10 +1,10 @@
-# Linux 2.6.39.4 on the arm-rs Rust ARM machine
+# Linux 2.6.39.4 on Lodolite Brix (Rust Brix)
 
 2.6.39.4 is the last 2.6 kernel. It predates device tree and VExpress's
 `ARCH_VEXPRESS` DT support: the board is `arch/arm/mach-vexpress/v2m.c`
 plus **ATAGS**. This tree boots natively on `ldlt-arm-core` +
 `ldlt-arm-devs` to the same BusyBox 1.38.0 (musl-static EABI) `~ #` prompt
-used by the newer kernels, and mounts the host share at `/v9fs` through a
+used by the newer kernels, and mounts the host share at `/mnt/share` through a
 backported virtio-mmio 9P transport.
 
 ```text
@@ -15,7 +15,7 @@ Switching to clocksource timer3
 Unpacking initramfs...
 NetWinder Floating Point Emulator V0.97 (extended precision)
 Mounting procfs
-Mounting v9fs at /v9fs
+Mounting share at /mnt/share
 ~ #
 ```
 
@@ -32,7 +32,7 @@ make linux-3.19-build        # once: builds the pinned stretch/GCC 6.3 image
 ./misc/linux-2.6.39/check.sh # native acceptance
 ```
 
-`build.sh` reuses the `armjs-linux-3.19` toolchain image (Debian stretch,
+`build.sh` reuses the `brix-linux-3.19` toolchain image (Debian stretch,
 GCC 6.3.0, binutils 2.28). It verifies
 
 ```text
@@ -54,7 +54,7 @@ The build also copies `virtio_mmio.c`, `virtio_mmio.h`, and applies
 The initramfs starts from the shared 3.19 BusyBox 1.38.0 (musl EABI) rootfs
 and is repacked as gzip because 2.6 has no LZO initrd. The 3.19 rootfs relies
 on devtmpfs; 2.6 has `DEVTMPFS=n`, so the static `/dev` nodes are copied from
-the 3.10 OABI rootfs. A 2.6-specific `init` mounts proc, mounts `/v9fs` with `version=9p2000.u`,
+the neutral prebuilt base rootfs. A 2.6-specific `init` mounts proc, mounts `/mnt/share` with `version=9p2000.u`,
 sets `PS1` and execs the shell. The
 EABI BusyBox works on the 2.6 kernel (`AEABI=y`); the old 1.20.2 rootfs was
 only a bring-up shortcut.
@@ -73,7 +73,7 @@ No jessie/GCC 4.9 fallback was needed.
 
 ## Board adaptation
 
-`misc/linux-2.6.39/board-armjs.patch` is the complete board diff:
+`misc/linux-2.6.39/board-brix.patch` is the complete board diff:
 
 | File | Change | Why |
 |------|--------|-----|
@@ -126,10 +126,10 @@ machine map.
 
 ## Boot
 
-`arm-run` has a new `--atags` mode (`--cmdline` optional):
+`rbrix` has a new `--atags` mode (`--cmdline` optional):
 
 ```sh
-./rust/arm-run/target/release/arm-run --boot --atags \
+./rust/rbrix/target/release/rbrix --boot --atags \
     --root build/linux-2.6.39 \
     --image build/linux-2.6.39/Image-2.6.39.4 \
     --initramfs build/linux-2.6.39/initramfs-2.6.39.4.cpio.gz \

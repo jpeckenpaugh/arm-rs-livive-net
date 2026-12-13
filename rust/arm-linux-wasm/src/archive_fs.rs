@@ -1,6 +1,6 @@
-//! Read-only 9P host backed by the `v9fs.bin` archive.
+//! Read-only 9P host backed by the `share.bin` archive.
 //!
-//! The browser page fetches `v9fs.bin` (packed from the host `share/` by
+//! The browser page fetches `share.bin` (packed from the host `share/` by
 //! `make linux-wasm`) into the static `SHARE` buffer and calls
 //! `linux_share_load`.  `ArchiveFs` parses that archive once and serves it to
 //! the guest as a plain file tree.  Symlinks are dereferenced by the packer;

@@ -1,5 +1,6 @@
-# arm-rs game appliance — web demo
+# Lodolite Brix game appliance — web demo
 
+Lodolite Brix is the product; the Rust implementation is Rust Brix (`rbrix`).
 A browser `wasm32` machine runs the real freestanding ARM game appliance
 (`game-appliance`) on the Rust A32 core (`rust/arm-core`). The JS hypervisor in
 `hypervisor.js` only loads the ELF, moves stdin/stdout, and schedules bounded
@@ -64,9 +65,10 @@ click **Take control** to return to manual play.
 `/linux/` boots a real Linux + BusyBox 1.38.0 image on the same Rust A32 core
 compiled to wasm32. The header selector chooses **2.6.39.4**, **3.19.8**
 (default), **4.19.325**, **5.15.227**, or **6.19.14**; the page switches the
-asset set and initramfs load address (`0x00800000` vs `0x01000000`). 2.6 is
-pre-device-tree: it boots from ATAGS with no DTB and mounts `/v9fs` through
-a backported virtio-mmio 9P transport.
+asset set, DTB (`vexpress-brix-{3.19,4.19,5.15,6.19}.dtb`), and initramfs load
+address (`0x00800000` vs `0x01000000`). 2.6 is pre-device-tree: it boots from
+ATAGS with no DTB and mounts `/mnt/share` over the 9P tag `share` through a
+backported virtio-mmio 9P transport.
 `rust/arm-linux-wasm` links the machine and the Lodolite terminal (`lterm`)
 into one module; the page only schedules `linux_run` slices, maps keys, and
 blits the framebuffer. Kernels are served gzipped (`Image-*.gz`) and
@@ -86,17 +88,37 @@ budget (Responsive/Balanced/Turbo) without changing guest time. **Clock** sets
 the emulated instruction time scale (1/2/5/10 MHz guest rate); it is not a CPU
 hardware frequency.
 
+**Turbo boot** (on by default, remembered as `brix-linux-boot-turbo`) spends a
+30 ms frame / 16 ms slice scheduler budget while the kernel boots, throttles
+canvas blits to keep more CPU for the guest, and polls the visible terminal for
+the `~ #` shell prompt. Once the prompt appears it restores the selected Speed
+and normal per-frame rendering. It never changes guest time or Clock.
+
+**Sleep** stops all `linux_run` scheduling and cancels the animation frame / idle
+timer while keeping the wasm instance and RAM alive; **Wake** (the same button)
+or any terminal click/keypress resumes instantly with no boot. Hiding the tab
+auto-sleeps, but returning does not auto-wake. The status line always says
+sleeping or awake.
+
+**Snapshot** saves the current wasm terminal/CPU state to IndexedDB and
+**Clear snapshot** removes it so **Reboot** cold-boots. On load, `linux.js`
+tries `./snapshot.js`'s `tryRestoreSnapshot` before fetching any kernel, DTB,
+initramfs, or `share.bin`; a matching snapshot (kernel, RAM, clock, size, and
+asset version) restores the terminal, canvas, and scheduler without
+`linux_load`/`linux_boot`/`term_resize`. Unsupported browsers or snapshot
+errors fall back to a normal cold boot.
+
 On touch devices, tapping the terminal focuses a hidden native input and opens
 the device keyboard. A compact **key bar** (toggle **Keys**) adds `Esc`, `Tab`,
 sticky `Ctrl`/`Alt`, arrows, `Ctrl-C`/`Ctrl-D`/`Ctrl-Z`, and `Paste`; the
 kernel/Size/RAM/Speed/Clock/Fit controls are unchanged.
 
-To make the browser `/v9fs` show the host `share/` directory, `make
-linux-wasm` packs it into `web/linux/v9fs.bin`. `linux.js` fetches that bundle
-and copies it into the module's `ArchiveFs` before boot. Without it, the page
-falls back to the built-in two-file `DemoFs` (`README`, `hello.txt`). The
-bundle is read-only and committed under `web/linux/` for the Pages deploy; set
-`LINUX_WASM_SHARE=DIR` to choose a different directory, or
+To make the browser `/mnt/share` (9P tag `share`) show the host `share/`
+directory, `make linux-wasm` packs it into `web/linux/share.bin`. `linux.js`
+fetches that bundle and copies it into the module's `ArchiveFs` before boot.
+Without it, the page falls back to the built-in two-file `DemoFs` (`README`,
+`hello.txt`). The bundle is read-only and committed under `web/linux/` for the
+Pages deploy; set `LINUX_WASM_SHARE=DIR` to choose a different directory, or
 `LINUX_WASM_SHARE=/nonexistent` to skip it.
 
 Rebuild and check it with:
@@ -110,10 +132,10 @@ make linux-6.19-wasm-check
 make linux-2.6-wasm-check
 ```
 
-All five kernels' Images/DTBs/initramfs and `v9fs.bin` are committed under
-`web/linux/` for the Pages deploy (2.6 has no DTB and uses the backported
-virtio-mmio 9P transport). The app bar's terminal icon links here from
-the root appliance.
+All five kernels' Images/initramfs, the four `vexpress-brix-*.dtb` files, and
+`share.bin` are committed under `web/linux/` for the Pages deploy (2.6 has no
+DTB and uses the backported virtio-mmio 9P transport). The app bar's terminal
+icon links here from the root appliance.
 
 ## Build
 

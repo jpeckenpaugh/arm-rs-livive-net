@@ -1,6 +1,6 @@
 //! Shared-folder (maildir-style) transport for the two-client referee.
 //!
-//! Sockets are not always available — a guest talking through `/v9fs`, two
+//! Sockets are not always available — a guest talking through `/mnt/share`, two
 //! terminals on a restricted host, or a test harness that would rather inspect
 //! files than bind a port. This module runs the *same* [`game_core`] authority
 //! over a host directory:

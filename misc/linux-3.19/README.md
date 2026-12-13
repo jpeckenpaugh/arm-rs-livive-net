@@ -1,15 +1,15 @@
-# Linux 3.19.8 for the arm-rs Rust ARM machine
+# Linux 3.19.8 for Lodolite Brix (Rust Brix)
 
 3.19.8 is the last 3.x kernel. It is a low-risk step between the stock
-3.10.29 image and a 4.x kernel:
+Brix Linux image and a 4.x kernel:
 
 - it still has `OABI_COMPAT` + `FPE_NWFPE` for the existing FPA initramfs,
 - `ARCH_VEXPRESS` selects `ARM_TIMER_SP804` (no arch-timer model needed),
 - the generic ARMv7 processor entry matches the synthetic `MIDR`,
-- the 3.19 VExpress DT still fits the custom `misc/vexpress-armjs.dts` shape.
+- the 3.19 VExpress DT uses a minimal fixed-clock shape.
 
 4.19.325 is built by [`misc/linux-4.19/`](../linux-4.19/README.md) and reuses
-this BusyBox/9P rootfs. The browser console exposes 3.19, 4.19, and 5.15.
+this BusyBox/9P rootfs. The browser console exposes 2.6, 3.19, 4.19, 5.15, and 6.19.
 
 The terminal result on the Rust CPU is:
 
@@ -18,7 +18,7 @@ Unpacking initramfs...
 ...
 Freeing unused kernel memory: 188K (c05b9000 - c05e8000)
 Mounting procfs
-Mounting v9fs at /v9fs
+Mounting share at /mnt/share
 ~ #
 ```
 
@@ -34,8 +34,8 @@ Debian stretch (GCC 6.3, amd64 host) container. Outputs:
 ```text
 build/linux-3.19/Image-3.19.8
 build/linux-3.19/busybox-1.38.0
-build/linux-3.19/vexpress-armjs-3.19.dtb
-build/linux-3.19/vexpress-armjs-3.19.dts   (generated from the .dts.in)
+build/linux-3.19/vexpress-brix-3.19.dtb
+build/linux-3.19/vexpress-brix-3.19.dts   (generated from the .dts.in)
 build/linux-3.19/initramfs-3.19.8.cpio.gz
 build/linux-3.19/config-3.19.8
 build/linux-3.19/build-info.txt
@@ -46,10 +46,10 @@ build/linux-3.19/build-info.txt
 The same image boots in the browser: `rust/arm-linux-wasm` compiles the
 `ldlt-arm-core` CPU, the `ldlt-arm-devs` VExpress machine, and `lterm` (the
 Lodolite terminal) into one wasm32 module. The guest's PL011 is wired straight
-into the terminal parser, and a 9P share backs `/v9fs`.
+into the terminal parser, and a 9P share backs `/mnt/share`.
 
 `make linux-wasm` packs the host `./share` directory into
-`web/linux/v9fs.bin`; `linux.js` copies it into the module's read-only
+`web/linux/mnt/share.bin`; `linux.js` copies it into the module's read-only
 `ArchiveFs` before boot. The bundle is committed for the Pages deploy, so
 the browser sees the same files as the native boot. Without a bundle (or when
 `LINUX_WASM_SHARE=/nonexistent` skips it), the page falls back to the built-in
@@ -57,8 +57,8 @@ the browser sees the same files as the native boot. Without a bundle (or when
 different directory.
 
 ```sh
-make linux-wasm          # build the module + refresh web/linux/ artifacts + v9fs.bin
-make linux-wasm-check    # headless Node gate (loads v9fs.bin when present)
+make linux-wasm          # build the module + refresh web/linux/ artifacts + share.bin
+make linux-wasm-check    # headless Node gate (loads share.bin when present)
 make linux-wasm-serve    # http://localhost:8080/linux/ (LINUX_WASM_PORT overrides)
 ```
 
@@ -113,13 +113,13 @@ The boot reuses the stock initramfs, repacked as gzip. 3.19's LZO initrd path
 rejects the stock lzop file (`Initramfs unpacking failed: file corrupted`);
 the same cpio stream as gzip unpacks cleanly.
 
-The initramfs also mounts the virtio-9P share at **`/v9fs`**. The make target
+The initramfs also mounts the virtio-9P share at **`/mnt/share`**. The make target
 creates and chmods `./share` automatically and exports it:
 
 ```sh
 make linux-3.19-boot
 # guest:
-ls /v9fs
+ls /mnt/share
 ```
 
 Put files in `./share` to see them in the guest. Override the host directory
@@ -168,12 +168,12 @@ checkout used for development):
 2. **DSB/DMB/ISB option nibble.** 3.19 uses `dsb ishst` (`0xf57ff04a`), not
    only the option-`0xf` encoding the decoder accepted.
 3. **CP14 debug probe.** `get_debug_arch()` reads the debug coprocessor.
-   `arm-run` now treats CP14 as a zero-valued, write-ignoring debug unit
+   `rbrix` now treats CP14 as a zero-valued, write-ignoring debug unit
    instead of vectoring it as an undefined instruction.
 
 ## Loader additions
 
-`arm-run --boot` accepts explicit boot blobs:
+`rbrix --boot` accepts explicit boot blobs:
 
 ```text
 --image FILE
@@ -182,7 +182,7 @@ checkout used for development):
 --initramfs-base ADDR
 ```
 
-The stock 3.10 boot still uses the canonical names under `--root`.
+All boot blobs are explicit under `--root` or `--image/--dtb/--initramfs`.
 
 ## Console toolbox and RAM
 
@@ -193,7 +193,7 @@ though the machine has no NIC yet. The applet set lives in
 `busybox-1.38.0.config`; edit it and rerun `make linux-3.19-build`.
 
 Guest RAM is **64 MiB**: `memory@0` in the DTB, `RAM_SIZE` in
-`rust/arm-run/src/boot.rs`, and `RAM_SIZE`/`ARENA_SIZE` in
+`rust/rbrix/src/boot.rs`, and `RAM_SIZE`/`ARENA_SIZE` in
 `rust/arm-linux-wasm/src/lib.rs` must agree.
 
 ## Notes

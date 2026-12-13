@@ -1,9 +1,8 @@
 #!/usr/bin/env node
 // Headless gate for the wasm32 Linux boot: load the selected kernel's blobs
 // (--kernel 2.6|3.19|4.19|5.15|6.19), drive the machine until the BusyBox prompt, then run a
-// couple of commands. If DIR/v9fs.bin exists it is loaded as the read-only
-// /v9fs share; otherwise the built-in DemoFs (README + hello.txt) is used.
-//
+// couple of commands. If DIR/share.bin exists it is loaded as the read-only
+// /mnt/share tree; otherwise the built-in DemoFs (README + hello.txt) is used.//
 //   node scripts/linux-wasm-check.mjs [--dir DIR] [--kernel 2.6|3.19|4.19|5.15|6.19]
 //
 // Exits 0 only if the guest reaches `~ #` and answers `busybox` and shell
@@ -40,7 +39,7 @@ const KERNELS = {
     label: "3.19.8",
     base: "0x00800000",
     assets: [
-      { file: "vexpress-armjs-3.19.dtb", kind: 0, label: "dtb" },
+      { file: "vexpress-brix-3.19.dtb", kind: 0, label: "dtb" },
       { file: "Image-3.19.8.gz", kind: 1, label: "kernel", gunzip: true },
       { file: "initramfs-3.19.8.cpio.gz", kind: 2, label: "initramfs" },
     ],
@@ -49,7 +48,7 @@ const KERNELS = {
     label: "4.19.325",
     base: "0x01000000",
     assets: [
-      { file: "vexpress-armjs-4.19.dtb", kind: 0, label: "dtb" },
+      { file: "vexpress-brix-4.19.dtb", kind: 0, label: "dtb" },
       { file: "Image-4.19.325.gz", kind: 1, label: "kernel", gunzip: true },
       { file: "initramfs-4.19.325.cpio.gz", kind: 2, label: "initramfs" },
     ],
@@ -58,7 +57,7 @@ const KERNELS = {
     label: "5.15.227",
     base: "0x01000000",
     assets: [
-      { file: "vexpress-armjs-5.15.dtb", kind: 0, label: "dtb" },
+      { file: "vexpress-brix-5.15.dtb", kind: 0, label: "dtb" },
       { file: "Image-5.15.227.gz", kind: 1, label: "kernel", gunzip: true },
       { file: "initramfs-5.15.227.cpio.gz", kind: 2, label: "initramfs" },
     ],
@@ -67,7 +66,7 @@ const KERNELS = {
     label: "6.19.14",
     base: "0x01000000",
     assets: [
-      { file: "vexpress-armjs-6.19.dtb", kind: 0, label: "dtb" },
+      { file: "vexpress-brix-6.19.dtb", kind: 0, label: "dtb" },
       { file: "Image-6.19.14.gz", kind: 1, label: "kernel", gunzip: true },
       { file: "initramfs-6.19.14.cpio.gz", kind: 2, label: "initramfs" },
     ],
@@ -196,17 +195,17 @@ async function main() {
   }
 
   let shareLoaded = false;
-  const sharePath = off("v9fs.bin");
+  const sharePath = off("share.bin");
   if (existsSync(sharePath) && typeof w.linux_share_cap === "function") {
     const bytes = readFileSync(sharePath);
     if (bytes.length > w.linux_share_cap()) {
-      throw new Error(`v9fs.bin is ${bytes.length} bytes (cap ${w.linux_share_cap()})`);
+      throw new Error(`share.bin is ${bytes.length} bytes (cap ${w.linux_share_cap()})`);
     }
     mem().set(bytes, w.linux_share_ptr());
     const rc = w.linux_share_load(bytes.length);
     if (rc !== 0) throw new Error(`linux_share_load returned ${rc}`);
     shareLoaded = true;
-    console.log(`v9fs: loaded ${bytes.length} bytes from ${sharePath}`);
+    console.log(`share: loaded ${bytes.length} bytes from ${sharePath}`);
   }
 
   const bootRc = kernel.mode === "atags" ? w.linux_boot_atags() : w.linux_boot();
@@ -254,9 +253,9 @@ async function main() {
           { input: "busybox --list | wc -l\r", want: /133/ },
           ...(shareLoaded
             ? [
-                { input: "ls /v9fs\r", want: /mcroot/ },
-                { input: "ls /v9fs/mcroot/usr/bin/mc\r", want: /usr\/bin\/mc/ },
-                { input: "mount | grep v9fs\r", want: /type 9p/ },
+                { input: "ls /mnt/share\r", want: /mcroot/ },
+                { input: "ls /mnt/share/mcroot/usr/bin/mc\r", want: /usr\/bin\/mc/ },
+                { input: "mount | grep /mnt/share\r", want: /type 9p/ },
               ]
             : []),
           { input: "echo 2.6-shell-ok\r", want: /2\.6-shell-ok/ },
@@ -267,12 +266,12 @@ async function main() {
           { input: "echo MATH=$((2+3*4))\r", want: /MATH=14/ },
           ...(shareLoaded
             ? [
-                { input: "ls /v9fs\r", want: /mcroot/ },
-                { input: "ls /v9fs/mcroot/usr/bin/mc\r", want: /usr\/bin\/mc/ },
+                { input: "ls /mnt/share\r", want: /mcroot/ },
+                { input: "ls /mnt/share/mcroot/usr/bin/mc\r", want: /usr\/bin\/mc/ },
               ]
             : [
-                { input: "ls /v9fs\r", want: /hello\.txt/ },
-                { input: "cat /v9fs/hello.txt\r", want: /Hello from the wasm32 host share!/ },
+                { input: "ls /mnt/share\r", want: /hello\.txt/ },
+                { input: "cat /mnt/share/hello.txt\r", want: /Hello from the wasm32 host share!/ },
               ]),
           { input: "echo RUST_WASM_OK\r", want: /RUST_WASM_OK/ },
         ];

@@ -3,10 +3,10 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>arm-rs · game appliance</title>
+    <title>Lodolite Brix · game appliance</title>
     <meta
       name="description"
-      content="A focused text-game appliance — UMPIRE, Checkers, Theseus, Lokarta, Chess, Minesweeper, Colour Cube, and Byte-Y-Mice — running as a real ARM binary on the Rust A32 core compiled to wasm32."
+      content="A focused Lodolite Brix text-game appliance — UMPIRE, Checkers, Theseus, Lokarta, Chess, Minesweeper, Colour Cube, and Byte-Y-Mice — running as a real ARM binary on the Rust Brix A32 core compiled to wasm32."
     />
     <meta name="theme-color" content="#060b09" />
     <link rel="stylesheet" href="./style.css" />
@@ -15,10 +15,10 @@
     <div class="app">
       <header class="app-bar">
         <div class="brand">
-          <span class="brand-mark" aria-hidden="true">AR</span>
+          <span class="brand-mark" aria-hidden="true">LB</span>
           <span class="brand-text">
-            <strong>arm-rs</strong>
-            <span>Game Appliance</span>
+            <strong>Lodolite Brix</strong>
+            <span>Rust Brix Game Appliance</span>
           </span>
         </div>
 
@@ -248,8 +248,8 @@
           and a BusyBox 1.38.0 shell on the same Rust A32 core compiled to
           wasm32. Pick Linux 3.19.8 or 4.19.325 in the console header; the
           Lodolite terminal is attached to <code>ttyAMA0</code>. A 9P share is
-          mounted at <code>/v9fs</code>: <code>make linux-wasm</code> packs the
-          host <code>share/</code> into <code>web/linux/v9fs.bin</code>, with a
+          mounted at <code>/mnt/share</code>: <code>make linux-wasm</code> packs the
+          host <code>share/</code> into <code>web/linux/share.bin</code>, with a
           small built-in demo share as the fallback.
         </p>
       </div>

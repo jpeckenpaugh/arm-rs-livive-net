@@ -1,8 +1,8 @@
 //! A tiny read-only 9P share for the browser demo.
 //!
-//! The 3.19 `/init` always mounts the virtio-9P tag at `/v9fs`. Rather than
+//! The 3.19 `/init` always mounts the virtio-9P `share` tag at `/mnt/share`. Rather than
 //! let that mount fail with `no channels available`, expose a couple of
-//! fixed files so `ls /v9fs` and `cat /v9fs/hello.txt` work in the browser.
+//! fixed files so `ls /mnt/share` and `cat /mnt/share/hello.txt` work in the browser.
 
 use alloc::vec;
 use alloc::vec::Vec;
@@ -14,7 +14,7 @@ const README: Entry = Entry(2);
 const HELLO: Entry = Entry(3);
 
 const README_BYTES: &[u8] = b"\
-Linux 3.19.8 on arm-rs, compiled to wasm32.
+Linux 3.19.8 on Lodolite Brix, compiled to wasm32.
 
 This directory is exported by the browser's in-memory 9P server:
   hello.txt   a greeting from the host

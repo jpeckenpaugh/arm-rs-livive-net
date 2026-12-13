@@ -1,5 +1,5 @@
 /*
- * UMPIRE RPS-0 interactive menu client for the arm-js Linux guest.
+ * UMPIRE RPS-0 interactive menu client for the Brix Linux guest.
  *
  * Freestanding ARM (EABI): no libc, raw `svc #0`, static buffers. The rules
  * and state live in `umpire-core` (via the umpire-guest staticlib); this file
@@ -14,7 +14,7 @@
  * Input is line-oriented (press Enter), which works on the guest's canonical
  * serial console. Output is intentionally terse.
  *
- * Build with misc/build-umpire-guest.sh (produces /v9fs/umpire-play).
+ * Build with misc/build-umpire-guest.sh (produces /mnt/share/umpire-play).
  */
 
 typedef unsigned int u32;

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Build Linux 5.15.y for the arm-rs Rust ARM machine.
+# Build Linux 5.15.y for the Lodolite Brix (Rust Brix).
 #
 #   ./misc/linux-5.15/build.sh
 #
@@ -9,7 +9,7 @@
 set -eu
 
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
-TAG=armjs-linux-3.19
+TAG=brix-linux-3.19
 INITRAMFS="$ROOT/build/linux-3.19/initramfs-3.19.8.cpio.gz"
 
 if [ ! -f "$INITRAMFS" ]; then

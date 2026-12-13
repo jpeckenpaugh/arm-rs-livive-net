@@ -1,8 +1,8 @@
 #!/bin/bash
-# Runs inside the armjs-linux-3.19 container. Produces:
+# Runs inside the brix-linux-3.19 container. Produces:
 #   /out/Image-3.19.8
 #   /out/busybox-1.38.0
-#   /out/vexpress-armjs-3.19.dtb
+#   /out/vexpress-brix-3.19.dtb
 #   /out/initramfs-3.19.8.cpio.gz
 #   /out/config-3.19.8
 #   /out/build-info.txt
@@ -57,7 +57,7 @@ HOST_LD_FLAGS="-no-pie"
 echo "==> vexpress_defconfig"
 make ARCH=arm CROSS_COMPILE="$CROSS" vexpress_defconfig
 
-echo "==> applying arm-rs overrides"
+echo "==> applying Lodolite Brix overrides"
 # Single core; the machine has no SCU/TWD/PSCI.
 scripts/config --disable SMP
 scripts/config --set-val NR_CPUS 1
@@ -116,26 +116,31 @@ cd "$SRC"
 
 echo "==> building initramfs (gzip, 9P2000.u mount, BusyBox 1.38.0)"
 # 3.19's 9P client defaults to 9P2000.L; the emulated 9P server (ldlt-arm9p)
-# speaks 9P2000.u. Patch the initramfs mount line accordingly. Also repack as
-# gzip: 3.19's LZO initrd path rejects the stock lzop file.
+# speaks 9P2000.u. Repack as gzip with a Brix init that mounts the host share
+# at /mnt/share and keeps the familiar "~ #" prompt.
 initramfs_root="/tmp/initramfs-$KVER-root"
 rm -rf "$initramfs_root"
 mkdir -p "$initramfs_root"
 (
     cd "$initramfs_root"
-    lzop -dc /repo/initramfs.cpio.lzo | cpio -idmu --quiet
-    if ! grep -q 'mount -t 9p -o trans=virtio armjs /v9fs' init; then
-        echo "initramfs: expected v9fs mount line not found in /init" >&2
-        exit 1
-    fi
-    sed -i 's|mount -t 9p -o trans=virtio armjs /v9fs|mount -t 9p -o trans=virtio,version=9p2000.u armjs /v9fs|' init
-    # Keep the familiar root prompt; also keeps arm-run --stop-at-shell's
-    # "~ #" detection working.
-    awk -v ps1="PS1='~ # '" '
-        /^export HOME=\/root$/ { print; print ps1; print "export PS1"; next }
-        /^exec \/bin\/setsid/ { print "/bin/stty -echo 2>/dev/null || true" }
-        { print }
-    ' init > init.new && mv init.new init
+    lzop -dc /repo/misc/base-rootfs.cpio.lzo | cpio -idmu --quiet
+    cat > init <<'EOF'
+#!/bin/sh
+
+echo "Mounting procfs"
+/bin/mount -t proc none /proc
+
+echo "Mounting share at /mnt/share"
+mkdir -p /mnt/share
+/bin/mount -t 9p -o trans=virtio,version=9p2000.u share /mnt/share
+
+cd /root
+export HOME=/root
+PS1='~ # '
+export PS1
+/bin/stty -echo 2>/dev/null || true
+exec /bin/setsid /bin/cttyhack /bin/sh -i
+EOF
     chmod 0755 init
     # Replace the old BusyBox and its applet links with the new build.
     find . -type l -print | while IFS= read -r link; do
@@ -146,7 +151,7 @@ mkdir -p "$initramfs_root"
     done
     ( cd "$BUSYBOX_BUILD" && make ARCH=arm CROSS_COMPILE=arm-linux-musleabi- \
         CONFIG_PREFIX="$initramfs_root" install >/dev/null )
-    # The stock /init calls /bin/setsid; BusyBox installs setsid under /usr/bin.
+    # BusyBox installs setsid under /usr/bin.
     ln -sf busybox "$initramfs_root/bin/setsid"
     find . -print | LC_ALL=C sort | cpio -o -H newc --quiet \
         | gzip -9 -n > "$OUT/initramfs-$KVER.cpio.gz"
@@ -159,9 +164,9 @@ initrd_end=$(printf '0x%08x' $((0x00800000 + initrd_bytes)))
 echo "==> building DTB"
 sed -e "s/@INITRD_START@/0x00800000/" \
     -e "s/@INITRD_END@/$initrd_end/" \
-    "$REPO/misc/linux-3.19/vexpress-armjs-3.19.dts.in" \
-    > "$OUT/vexpress-armjs-3.19.dts"
-dtc -I dts -O dtb -o "$OUT/vexpress-armjs-3.19.dtb" "$OUT/vexpress-armjs-3.19.dts"
+    "$REPO/misc/linux-3.19/vexpress-brix-3.19.dts.in" \
+    > "$OUT/vexpress-brix-3.19.dts"
+dtc -I dts -O dtb -o "$OUT/vexpress-brix-3.19.dtb" "$OUT/vexpress-brix-3.19.dts"
 
 cp arch/arm/boot/Image "$OUT/Image-$KVER"
 cp .config "$OUT/config-$KVER"
@@ -170,14 +175,14 @@ cp .config "$OUT/config-$KVER"
     echo "kernel: linux-$KVER"
     echo "compiler: $(arm-linux-gnueabi-gcc --version | head -n 1)"
     echo "image_bytes: $(stat -c %s "$OUT/Image-$KVER")"
-    echo "dtb_bytes: $(stat -c %s "$OUT/vexpress-armjs-3.19.dtb")"
+    echo "dtb_bytes: $(stat -c %s "$OUT/vexpress-brix-3.19.dtb")"
     echo "initramfs_bytes: $initrd_bytes"
     echo "initramfs_end: $initrd_end"
     echo "busybox_version: 1.38.0"
     echo "busybox_bytes: $(stat -c %s "$OUT/busybox-1.38.0")"
     echo "busybox_toolchain: $(/opt/musl/bin/arm-linux-musleabi-gcc --version | head -n 1)"
     echo "image_sha256: $(sha256sum "$OUT/Image-$KVER" | cut -d' ' -f1)"
-    echo "dtb_sha256: $(sha256sum "$OUT/vexpress-armjs-3.19.dtb" | cut -d' ' -f1)"
+    echo "dtb_sha256: $(sha256sum "$OUT/vexpress-brix-3.19.dtb" | cut -d' ' -f1)"
     echo "initramfs_sha256: $(sha256sum "$OUT/initramfs-$KVER.cpio.gz" | cut -d' ' -f1)"
     echo "busybox_sha256: $(sha256sum "$OUT/busybox-1.38.0" | cut -d' ' -f1)"
     echo "config_sha256: $(sha256sum "$OUT/config-$KVER" | cut -d' ' -f1)"

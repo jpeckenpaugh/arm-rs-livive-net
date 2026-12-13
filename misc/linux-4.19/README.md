@@ -1,4 +1,4 @@
-# Linux 4.19.325 for the arm-rs Rust ARM machine
+# Linux 4.19 for Lodolite Brix (Rust Brix)
 
 4.19 is the next LTS after 3.19 and the same Versatile Express A9 board. It
 boots on `ldlt-arm-core` + `ldlt-arm-devs` with the same 64 MiB guest and the
@@ -21,7 +21,7 @@ downloads `linux-4.19.325.tar.xz` (SHA-256 pinned in
 
 ```text
 build/linux-4.19/Image-4.19.325               7,817,656 bytes
-build/linux-4.19/vexpress-armjs-4.19.dtb          3,275 bytes
+build/linux-4.19/vexpress-brix-4.19.dtb          3,275 bytes
 build/linux-4.19/initramfs-4.19.325.cpio.gz     359,282 bytes
 build/linux-4.19/config-4.19.325
 build/linux-4.19/build-info.txt
@@ -33,7 +33,7 @@ declares `linux,initrd-start/end` accordingly.
 
 ## Kernel config
 
-`vexpress_defconfig` plus the arm-rs overrides:
+`vexpress_defconfig` plus the Lodolite Brix overrides:
 
 - `SMP=n`, `NR_CPUS=1`, `VMSPLIT_3G`, `ARM_LPAE=n`, `THUMB2_KERNEL=n`
 - `VFP=n`, `NEON=n`, `CPU_IDLE=n`, `OABI_COMPAT=y`, `FPE_NWFPE=y`
@@ -54,7 +54,7 @@ prompts and can actually be disabled.
 
 ## Device tree
 
-`vexpress-armjs-4.19.dts.in` is deliberately minimal: CPU, GIC, 64 MiB RAM,
+`vexpress-brix-4.19.dts.in` is deliberately minimal: CPU, GIC, 64 MiB RAM,
 PL011, SP804 and virtio-9p. The UART and timer use fixed clocks (24 MHz and
 1 MHz), so the console and clocksource do not depend on the SP810/VExpress
 config-bridge. There is no `arm,vexpress,config-bus`, `sysreg`, `dcc` or
@@ -81,8 +81,8 @@ a change to the committed kernel tarball. Once the core models
 BusyBox v1.38.0 (2026-12-12 09:41:26 UTC) multi-call binary.
 ~ # echo $((6*7))
 42
-~ # mount | grep v9fs
-armjs on /v9fs type 9p (rw,sync,dirsync,relatime,access=user,trans=virtio,version=9p2000.u)
+~ # mount | grep /mnt/share
+share on /mnt/share type 9p (rw,sync,dirsync,relatime,access=user,trans=virtio,version=9p2000.u)
 ```
 
 Native `--stop-at-shell`: 92,772,407 steps, `undefined=0`. Wasm headless check:

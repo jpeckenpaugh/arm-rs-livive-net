@@ -1,5 +1,5 @@
 #!/bin/sh
-# Build Linux 3.19.8 for the arm-rs Rust ARM machine in a pinned container.
+# Build Linux 3.19.8 for the Lodolite Brix (Rust Brix) in a pinned container.
 #
 #   ./misc/linux-3.19/build.sh
 #
@@ -7,7 +7,7 @@
 set -eu
 
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
-TAG=armjs-linux-3.19
+TAG=brix-linux-3.19
 
 docker build --platform linux/amd64 -t "$TAG" "$ROOT/misc/linux-3.19"
 mkdir -p "$ROOT/build/linux-3.19" "$ROOT/build/linux-3.19/work"

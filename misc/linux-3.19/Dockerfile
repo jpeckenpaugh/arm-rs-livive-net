@@ -1,4 +1,4 @@
-# Linux 3.19.8 builder for the arm-rs Rust ARM machine.
+# Linux 3.19.8 builder for the Lodolite Brix (Rust Brix).
 #
 # 3.19 is the last 3.x kernel. It still has NWFPE/OABI compatibility for the
 # existing FPA initramfs and predates the 4.x VEXPRESS/arch-timer changes, so it
@@ -41,8 +41,8 @@ RUN set -eux; \
         make; \
     rm -rf /var/lib/apt/lists/*
 
-RUN arm-linux-gnueabi-gcc --version | head -n 1 > /etc/armjs-linux-toolchain.txt \
- && cat /etc/armjs-linux-toolchain.txt
+RUN arm-linux-gnueabi-gcc --version | head -n 1 > /etc/brix-linux-toolchain.txt \
+ && cat /etc/brix-linux-toolchain.txt
 
 # BusyBox 1.38.0 + musl armel cross toolchain for the initramfs.
 RUN set -eux; \

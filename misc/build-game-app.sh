@@ -5,15 +5,15 @@
 #
 # Produces:
 #   rust/game-guest/target/game-appliance.arm   ELF32 ARM executable
-#   share/game-appliance                        (for ./run-9p.sh / arm-run)
+#   share/game-appliance                        (for ./run-9p.sh / rbrix)
 #   web/game-appliance.elf                      (browser asset)
 #
 # Requires: host cargo + the armv7-unknown-linux-gnueabi target, and Docker
-# with the cached payload toolchain image (armjs-payload-builder:py312).
+# with the cached payload toolchain image (brix-payload-builder:py312).
 set -eu
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
-IMAGE=${ARMJS_PAYLOAD_IMAGE:-armjs-payload-builder:py312}
+IMAGE=${BRIX_PAYLOAD_IMAGE:-brix-payload-builder:py312}
 TARGET=armv7-unknown-linux-gnueabi
 LIB_REL="rust/game-guest/target/$TARGET/release/libgame_guest.a"
 OUT_REL="rust/game-guest/target/game-appliance.arm"
@@ -25,7 +25,7 @@ if ! rustup target list --installed 2>/dev/null | grep -qx "$TARGET"; then
 fi
 if ! docker image inspect "$IMAGE" >/dev/null 2>&1; then
     echo "missing Docker image $IMAGE" >&2
-    echo "build it once with: sh eval/payloads/build.sh" >&2
+    echo "build it once with: make game-app" >&2
     exit 1
 fi
 

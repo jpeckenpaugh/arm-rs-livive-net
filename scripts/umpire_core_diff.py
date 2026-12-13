@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Differential test: bare-metal `arm-run` vs `qemu-arm` on `share/umpire-play`.
+"""Differential test: bare-metal `rbrix` vs `qemu-arm` on `share/umpire-play`.
 
 Each scenario feeds a scripted key sequence to the freestanding UMPIRE menu
 client twice:
 
   - ``qemu-arm ./share/umpire-play`` inside the payload-builder Docker image
     (the reference Linux syscall environment), and
-  - ``arm-run --baremetal share/umpire-play --input <tmp>`` (the Rust core plus
+  - ``rbrix --baremetal share/umpire-play --input <tmp>`` (the Rust core plus
     the flat-RAM ELF loader and syscall shim).
 
 stdout and the exit status must match byte-for-byte.  The Rust run is also
@@ -14,7 +14,7 @@ executed twice with the same input to assert determinism.
 
     python3 scripts/umpire_core_diff.py [--skip-build] [--image IMAGE]
 
-Writes ``eval/umpire_core_diff.json`` and exits nonzero on any diff.
+Writes ``umpire_core_diff.json`` and exits nonzero on any diff.
 """
 
 import argparse
@@ -29,7 +29,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 PLAY = ROOT / "share" / "umpire-play"
 REPORT = ROOT / "eval" / "umpire_core_diff.json"
-DEFAULT_IMAGE = "armjs-payload-builder:py312"
+DEFAULT_IMAGE = "brix-payload-builder:py312"
 
 # Each scenario is a deterministic stdin script.  `keys` is the printable form.
 SCENARIOS = [
@@ -85,7 +85,7 @@ SCENARIOS = [
 
 
 def build_core():
-    manifest = ROOT / "rust" / "arm-run" / "Cargo.toml"
+    manifest = ROOT / "rust" / "rbrix" / "Cargo.toml"
     proc = subprocess.run(
         ["cargo", "build", "--quiet", "--manifest-path", str(manifest)],
         cwd=str(ROOT),
@@ -98,8 +98,8 @@ def build_core():
         raise SystemExit("umpire-core-diff: cargo build failed")
     target = os.environ.get("CARGO_TARGET_DIR")
     if target:
-        return Path(target) / "debug" / "arm-run"
-    return ROOT / "rust" / "arm-run" / "target" / "debug" / "arm-run"
+        return Path(target) / "debug" / "rbrix"
+    return ROOT / "rust" / "rbrix" / "target" / "debug" / "rbrix"
 
 
 def run_qemu(image, data):
@@ -144,15 +144,19 @@ def run_core(binary, data):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--skip-build", action="store_true",
-                        help="reuse rust/arm-run/target/debug/arm-run")
-    parser.add_argument("--image", default=os.environ.get("ARMJS_PAYLOAD_IMAGE", DEFAULT_IMAGE))
+                        help="reuse rust/rbrix/target/debug/rbrix")
+    parser.add_argument(
+        "--image",
+        default=os.environ.get(
+            "BRIX_PAYLOAD_IMAGE",
+            os.environ.get("BRIX_PAYLOAD_IMAGE", DEFAULT_IMAGE)))
     args = parser.parse_args()
 
     if not PLAY.exists():
         raise SystemExit(
             "umpire-core-diff: %s is missing; run `make umpire` first" % PLAY
         )
-    core = (ROOT / "rust" / "arm-run" / "target" / "debug" / "arm-run"
+    core = (ROOT / "rust" / "rbrix" / "target" / "debug" / "rbrix"
             if args.skip_build else build_core())
     if not core.exists():
         raise SystemExit("umpire-core-diff: %s missing; build it first" % core)

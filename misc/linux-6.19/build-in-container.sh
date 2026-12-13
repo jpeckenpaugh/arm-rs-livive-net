@@ -1,6 +1,6 @@
 #!/bin/bash
-# Runs inside the pinned armjs-linux-3.19 toolchain container.
-# Produces /out/Image-6.19.14, vexpress-armjs-6.19.dtb,
+# Runs inside the pinned brix-linux-3.19 toolchain container.
+# Produces /out/Image-6.19.14, vexpress-brix-6.19.dtb,
 # initramfs-6.19.14.cpio.gz, config-6.19.14 and build-info.txt.
 set -euo pipefail
 
@@ -49,7 +49,7 @@ if grep -q '^ENTRY(v7_invalidate_l1)$' "$CACHE_V7"; then
     echo "==> patching v7_invalidate_l1 (core lacks DCISW)"
     awk '/^ENTRY\(v7_invalidate_l1\)$/ {
              print
-             print "\tret\tlr\t\t@ armjs: no caches to invalidate (core lacks DCISW)"
+             print "\tret\tlr\t\t@ brix: no caches to invalidate (core lacks DCISW)"
              next
          }
          { print }' "$CACHE_V7" > "$CACHE_V7.new"
@@ -69,8 +69,8 @@ CPUID_SRC=arch/arm/kernel/setup.c
 if grep -q 'isar6 = read_cpuid_ext(CPUID_EXT_ISAR6);' "$CPUID_SRC"; then
     echo "==> patching cpuid_init_hwcaps (core lacks ISAR6/PFR2)"
     sed -i \
-        -e 's/isar6 = read_cpuid_ext(CPUID_EXT_ISAR6);/isar6 = 0; \/* armjs: core UNDEFs c0,c2,7 *\//' \
-        -e 's/pfr2 = read_cpuid_ext(CPUID_EXT_PFR2);/pfr2 = 0; \/* armjs: core UNDEFs c0,c3,4 *\//' \
+        -e 's/isar6 = read_cpuid_ext(CPUID_EXT_ISAR6);/isar6 = 0; \/* brix: core UNDEFs c0,c2,7 *\//' \
+        -e 's/pfr2 = read_cpuid_ext(CPUID_EXT_PFR2);/pfr2 = 0; \/* brix: core UNDEFs c0,c3,4 *\//' \
         "$CPUID_SRC"
 fi
 
@@ -82,7 +82,7 @@ HOST_LD_FLAGS="-no-pie"
 echo "==> vexpress_defconfig"
 make ARCH=arm CROSS_COMPILE="$CROSS" vexpress_defconfig
 
-echo "==> applying arm-rs overrides"
+echo "==> applying Lodolite Brix overrides"
 scripts/config --disable SMP
 scripts/config --set-val NR_CPUS 1
 scripts/config --disable VMSPLIT_2G
@@ -160,7 +160,7 @@ cp arch/arm/boot/Image "$OUT/Image-$KVER"
 image_bytes=$(stat -c %s "$OUT/Image-$KVER")
 
 # Reuse the 3.19 BusyBox 1.38.0 / 9P initramfs; it is a kernel-independent
-# EABI rootfs and already mounts /v9fs with 9p2000.u (still accepted by 6.19).
+# EABI rootfs and already mounts /mnt/share with 9p2000.u (still accepted by 6.19).
 INITRAMFS_SRC="$REPO/build/linux-3.19/initramfs-3.19.8.cpio.gz"
 if [ ! -f "$INITRAMFS_SRC" ]; then
     echo "build-in-container: missing $INITRAMFS_SRC (run make linux-3.19-build)" >&2
@@ -185,9 +185,9 @@ fi
 echo "==> building DTB (initrd base $INITRAMFS_BASE)"
 sed -e "s/@INITRD_START@/$INITRAMFS_BASE/" \
     -e "s/@INITRD_END@/$initrd_end/" \
-    "$REPO/misc/linux-6.19/vexpress-armjs-6.19.dts.in" \
-    > "$OUT/vexpress-armjs-6.19.dts"
-dtc -I dts -O dtb -o "$OUT/vexpress-armjs-6.19.dtb" "$OUT/vexpress-armjs-6.19.dts"
+    "$REPO/misc/linux-6.19/vexpress-brix-6.19.dts.in" \
+    > "$OUT/vexpress-brix-6.19.dts"
+dtc -I dts -O dtb -o "$OUT/vexpress-brix-6.19.dtb" "$OUT/vexpress-brix-6.19.dts"
 
 cp .config "$OUT/config-$KVER"
 
@@ -195,13 +195,13 @@ cp .config "$OUT/config-$KVER"
     echo "kernel: linux-$KVER"
     echo "compiler: $(arm-linux-gnueabi-gcc --version | head -n 1)"
     echo "image_bytes: $image_bytes"
-    echo "dtb_bytes: $(stat -c %s "$OUT/vexpress-armjs-6.19.dtb")"
+    echo "dtb_bytes: $(stat -c %s "$OUT/vexpress-brix-6.19.dtb")"
     echo "initramfs_bytes: $initrd_bytes"
     echo "initramfs_base: $INITRAMFS_BASE"
     echo "initramfs_end: $initrd_end"
     echo "initramfs: reused 3.19 BusyBox 1.38.0 rootfs"
     echo "image_sha256: $(sha256sum "$OUT/Image-$KVER" | cut -d' ' -f1)"
-    echo "dtb_sha256: $(sha256sum "$OUT/vexpress-armjs-6.19.dtb" | cut -d' ' -f1)"
+    echo "dtb_sha256: $(sha256sum "$OUT/vexpress-brix-6.19.dtb" | cut -d' ' -f1)"
     echo "initramfs_sha256: $(sha256sum "$OUT/initramfs-$KVER.cpio.gz" | cut -d' ' -f1)"
     echo "config_sha256: $(sha256sum "$OUT/config-$KVER" | cut -d' ' -f1)"
 } > "$OUT/build-info.txt"

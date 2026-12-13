@@ -8,7 +8,7 @@ set -u
 
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
 BUILD="$ROOT/build/linux-2.6.39"
-BIN="$ROOT/rust/arm-run/target/release/arm-run"
+BIN="$ROOT/rust/rbrix/target/release/rbrix"
 IMAGE="$BUILD/Image-2.6.39.4"
 INITRAMFS="$BUILD/initramfs-2.6.39.4.cpio.gz"
 
@@ -19,10 +19,10 @@ for f in "$IMAGE" "$INITRAMFS"; do
     fi
 done
 if [ ! -x "$BIN" ]; then
-    cargo build --manifest-path "$ROOT/rust/arm-run/Cargo.toml" --release >/dev/null
+    cargo build --manifest-path "$ROOT/rust/rbrix/Cargo.toml" --release >/dev/null
 fi
 
-COMMON="--boot --atags --root $BUILD --9p $ROOT/share --image $IMAGE --initramfs $INITRAMFS --initramfs-base 0x01000000"
+COMMON="--boot --atags --root $BUILD --9p $ROOT/share --9p-tag share --image $IMAGE --initramfs $INITRAMFS --initramfs-base 0x01000000"
 
 echo "==> boot to shell (--stop-at-shell)"
 # shellcheck disable=SC2086
@@ -37,7 +37,7 @@ fi
 echo "PASS: ~ # prompt"
 
 echo "==> run BusyBox and shell commands"
-printf 'busybox\nuname -a\necho 2.6-shell-ok\nls /v9fs\nmount | grep v9fs\ncat /proc/version\n' \
+printf 'busybox\nuname -a\necho 2.6-shell-ok\nls /mnt/share\nmount | grep /mnt/share\ncat /proc/version\n' \
     | "$BIN" $COMMON --max-steps 60000000 \
         --cmdline "console=ttyAMA0 mem=128M rdinit=/init" \
         > "$BUILD/check-commands.log" 2>&1 || true

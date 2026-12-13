@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Boot the stock Linux image on the Rust ARM core and prove it reached a shell.
 
-This is the P0 gate for the Rust boot SOW. It runs `rust/arm-run --boot`,
+This is the P0 gate for the Rust boot SOW. It runs `rust/rbrix --boot`,
 waits for the guest `~ #` prompt, sends a marker command, and requires the
 marker back. Any guest trap, panic, or timeout is a failure.
 
     python3 scripts/rust_boot_check.py [--timeout 240] [--root DIR] [--9p DIR]
 
-The runner must be built with `cargo build --manifest-path rust/arm-run`.
+The runner must be built with `cargo build --manifest-path rust/rbrix`.
 """
 
 from __future__ import annotations
@@ -35,6 +35,7 @@ def run(
     initramfs: Path | None = None,
     initramfs_base: int | None = None,
     max_steps: int | None = None,
+    tag: str | None = None,
     prompt: bytes = b"~ #",
 ) -> int:
     argv = [
@@ -43,7 +44,7 @@ def run(
         "--release",
         "--quiet",
         "--manifest-path",
-        str(ROOT / "rust" / "arm-run" / "Cargo.toml"),
+        str(ROOT / "rust" / "rbrix" / "Cargo.toml"),
         "--",
         "--boot",
         "--root",
@@ -61,6 +62,8 @@ def run(
         argv += ["--initramfs-base", str(initramfs_base)]
     if max_steps is not None:
         argv += ["--max-steps", str(max_steps)]
+    if tag is not None:
+        argv += ["--9p-tag", tag]
 
     env = dict(os.environ)
     env.setdefault("HEADLESS_DETERMINISTIC_TIME", "1")
@@ -118,10 +121,10 @@ def run(
                     proc.wait(timeout=5)
                 except subprocess.TimeoutExpired:
                     proc.kill()
-                print("rust-boot: reached the guest shell and echoed the marker")
+                print("linux-check: reached the guest shell and echoed the marker")
                 return 0
 
-            if b"arm-run: guest trap" in buf or b"panicked at" in buf:
+            if b"rbrix: guest trap" in buf or b"panicked at" in buf:
                 break
     finally:
         sel.close()
@@ -133,7 +136,7 @@ def run(
         proc.kill()
 
     text = bytes(buf).decode("utf-8", "replace")
-    print("rust-boot: FAILED", file=sys.stderr)
+    print("linux-check: FAILED", file=sys.stderr)
     if not saw_prompt:
         print(f"  did not reach the shell prompt within {timeout:.0f}s", file=sys.stderr)
     elif not sent_marker:
@@ -159,13 +162,18 @@ def main() -> int:
         "--initramfs-base",
         type=lambda value: int(value, 0),
         default=None,
-        help="initramfs load address (default: arm-run's 0x00800000)",
+        help="initramfs load address (default: rbrix's 0x00800000)",
     )
     parser.add_argument(
         "--max-steps",
         type=int,
         default=None,
-        help="instruction cap (0 = unlimited; default: arm-run's 500M)",
+        help="instruction cap (0 = unlimited; default: rbrix's 500M)",
+    )
+    parser.add_argument(
+        "--9p-tag",
+        default=None,
+        help="9P tag for --9p (default share)",
     )
     parser.add_argument(
         "--prompt",
@@ -184,6 +192,7 @@ def main() -> int:
         initramfs=args.initramfs,
         initramfs_base=args.initramfs_base,
         max_steps=args.max_steps,
+        tag=args.__dict__.get("9p_tag"),
         prompt=args.prompt.encode(),
     )
 

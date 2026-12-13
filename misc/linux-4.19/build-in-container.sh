@@ -1,6 +1,6 @@
 #!/bin/bash
-# Runs inside the pinned armjs-linux-3.19 toolchain container.
-# Produces /out/Image-4.19.325, vexpress-armjs-4.19.dtb,
+# Runs inside the pinned brix-linux-3.19 toolchain container.
+# Produces /out/Image-4.19.325, vexpress-brix-4.19.dtb,
 # initramfs-4.19.325.cpio.gz, config-4.19.325 and build-info.txt.
 set -euo pipefail
 
@@ -45,10 +45,10 @@ cd "$SRC"
 # CLIDR reads as zero. There is no cache to invalidate in the emulator, so
 # turn the function into an immediate return until the core grows DCISW.
 CACHE_V7=arch/arm/mm/cache-v7.S
-if ! grep -q "armjs: no caches to invalidate" "$CACHE_V7"; then
+if ! grep -q "brix: no caches to invalidate" "$CACHE_V7"; then
     awk '/^ENTRY\(v7_invalidate_l1\)$/ {
              print
-             print "\tret\tlr\t\t@ armjs: no caches to invalidate (core lacks DCISW)"
+             print "\tret\tlr\t\t@ brix: no caches to invalidate (core lacks DCISW)"
              next
          }
          { print }' "$CACHE_V7" > "$CACHE_V7.new"
@@ -63,7 +63,7 @@ HOST_LD_FLAGS="-no-pie"
 echo "==> vexpress_defconfig"
 make ARCH=arm CROSS_COMPILE="$CROSS" vexpress_defconfig
 
-echo "==> applying arm-rs overrides"
+echo "==> applying Lodolite Brix overrides"
 scripts/config --disable SMP
 scripts/config --set-val NR_CPUS 1
 scripts/config --disable VMSPLIT_2G
@@ -124,7 +124,7 @@ make -j"$JOBS" ARCH=arm CROSS_COMPILE="$CROSS" \
     Image
 
 # Reuse the 3.19 BusyBox 1.38.0 / 9P initramfs; it is a kernel-independent
-# EABI rootfs and already mounts /v9fs with 9p2000.u.
+# EABI rootfs and already mounts /mnt/share with 9p2000.u.
 INITRAMFS_SRC="$REPO/build/linux-3.19/initramfs-3.19.8.cpio.gz"
 if [ ! -f "$INITRAMFS_SRC" ]; then
     echo "build-in-container: missing $INITRAMFS_SRC (run make linux-3.19-build)" >&2
@@ -137,9 +137,9 @@ initrd_end=$(printf '0x%08x' $((INITRAMFS_BASE + initrd_bytes)))
 echo "==> building DTB"
 sed -e "s/@INITRD_START@/$INITRAMFS_BASE/" \
     -e "s/@INITRD_END@/$initrd_end/" \
-    "$REPO/misc/linux-4.19/vexpress-armjs-4.19.dts.in" \
-    > "$OUT/vexpress-armjs-4.19.dts"
-dtc -I dts -O dtb -o "$OUT/vexpress-armjs-4.19.dtb" "$OUT/vexpress-armjs-4.19.dts"
+    "$REPO/misc/linux-4.19/vexpress-brix-4.19.dts.in" \
+    > "$OUT/vexpress-brix-4.19.dts"
+dtc -I dts -O dtb -o "$OUT/vexpress-brix-4.19.dtb" "$OUT/vexpress-brix-4.19.dts"
 
 cp arch/arm/boot/Image "$OUT/Image-$KVER"
 cp .config "$OUT/config-$KVER"
@@ -154,13 +154,13 @@ fi
     echo "kernel: linux-$KVER"
     echo "compiler: $(arm-linux-gnueabi-gcc --version | head -n 1)"
     echo "image_bytes: $image_bytes"
-    echo "dtb_bytes: $(stat -c %s "$OUT/vexpress-armjs-4.19.dtb")"
+    echo "dtb_bytes: $(stat -c %s "$OUT/vexpress-brix-4.19.dtb")"
     echo "initramfs_bytes: $initrd_bytes"
     echo "initramfs_base: $INITRAMFS_BASE"
     echo "initramfs_end: $initrd_end"
     echo "initramfs: reused 3.19 BusyBox 1.38.0 rootfs"
     echo "image_sha256: $(sha256sum "$OUT/Image-$KVER" | cut -d' ' -f1)"
-    echo "dtb_sha256: $(sha256sum "$OUT/vexpress-armjs-4.19.dtb" | cut -d' ' -f1)"
+    echo "dtb_sha256: $(sha256sum "$OUT/vexpress-brix-4.19.dtb" | cut -d' ' -f1)"
     echo "initramfs_sha256: $(sha256sum "$OUT/initramfs-$KVER.cpio.gz" | cut -d' ' -f1)"
     echo "config_sha256: $(sha256sum "$OUT/config-$KVER" | cut -d' ' -f1)"
 } > "$OUT/build-info.txt"

@@ -39,7 +39,7 @@ removes delete host files.
 Create a host directory to export:
 
 ```sh
-SHARE=/tmp/armjs-share
+SHARE=/tmp/brix-share
 rm -rf "$SHARE"
 mkdir -p "$SHARE/sub"
 printf 'hello from host\n' > "$SHARE/hello.txt"
@@ -49,29 +49,30 @@ printf 'nested file\n' > "$SHARE/sub/nested.txt"
 Boot with the share:
 
 ```sh
-node misc/headless.js --9p "$SHARE"
+make linux-3.19-boot   # or the wasm Linux console
 ```
 
 Wait for `~ #` (roughly 60-70 seconds), then run these inside the guest:
 
 ```sh
 mount
-ls -l /v9fs
-cat /v9fs/hello.txt
-cat /v9fs/sub/nested.txt
+ls -l /mnt/share
+cat /mnt/share/hello.txt
+cat /mnt/share/sub/nested.txt
 
-echo guest-wrote > /v9fs/from-guest.txt
-mkdir /v9fs/gdir
-ls -l /v9fs
-mv /v9fs/from-guest.txt /v9fs/renamed.txt
-rm /v9fs/renamed.txt
-rmdir /v9fs/gdir
+echo guest-wrote > /mnt/share/from-guest.txt
+mkdir /mnt/share/gdir
+ls -l /mnt/share
+mv /mnt/share/from-guest.txt /mnt/share/renamed.txt
+rm /mnt/share/renamed.txt
+rmdir /mnt/share/gdir
 ```
 
 Expected:
 
-- `mount` shows `armjs on /v9fs type 9p (rw,sync,dirsync,relatime,trans=virtio)`
-- `ls -l /v9fs` shows `hello.txt` and `sub`
+- `mount` shows `share on /mnt/share type 9p (...)`
+  use `share`)
+- `ls -l /mnt/share` shows `hello.txt` and `sub`
 - `cat` prints the host file contents
 - host-side `ls "$SHARE"` reflects guest-created files/dirs
 - after `rm`/`rmdir`, the host directory is clean again

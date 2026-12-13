@@ -8,7 +8,7 @@
 +
 +
 +/*
-+ * armjs: the host exposes a legacy virtio-mmio 9P device at 0x10015000.
++ * brix: the host exposes a legacy virtio-mmio 9P device at 0x10015000.
 + * 2.6 has no virtio-mmio driver and no device tree, so register it here.
 + */
 +static struct resource v2m_virtio_resources[] = {

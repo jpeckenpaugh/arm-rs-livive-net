@@ -1,7 +1,7 @@
 //! `arm-linux-wasm` — boot Linux 3.19 or 4.19 to a BusyBox shell in the
 //! browser.
 //!
-//! This is the wasm32 sibling of `arm-run --boot`, with the machine's PL011
+//! This is the wasm32 sibling of `rbrix --boot`, with the machine's PL011
 //! UART wired straight into `lterm`'s VT100 parser. The JS page only copies
 //! the three boot blobs into the staging buffer, schedules `linux_run` calls,
 //! and blits the framebuffer.
@@ -27,7 +27,7 @@
 //! term_fb_ptr()/term_fb_width()/term_fb_height()
 //! ```
 //!
-//! Time is the deterministic model from `arm-run`: `now_ns = steps * 1000`,
+//! Time is the deterministic model from `rbrix`: `now_ns = steps * 1000`,
 //! with devices and IRQs sampled every 64 instructions. Nothing here uses
 //! `std`, a clock, threads, or filesystem access.
 
@@ -54,7 +54,7 @@ use demo_fs::DemoFs;
 
 const ABI_VERSION: u32 = 1;
 
-/// Guest RAM: matches the 64 MiB DTB and `arm-run`.
+/// Guest RAM: matches the 64 MiB DTB and `rbrix`.
 const RAM_SIZE: usize = 128 * 1024 * 1024;
 /// Backing arena for the machine's 64 MiB RAM vector, device queues, and the
 /// read-only demo 9P share.
@@ -63,7 +63,7 @@ const ARENA_SIZE: usize = 192 * 1024 * 1024;
 const ASSET_CAP: usize = 24 * 1024 * 1024;
 /// Shared staging for keyboard input and screen text.
 const SCRATCH_CAP: usize = 64 * 1024;
-/// Maximum `v9fs.bin` archive size.  The packed share is fetched by JS and
+/// Maximum `share.bin` archive size.  The packed share is fetched by JS and
 /// copied into `SHARE` before boot; raise both this and the packer limit if
 /// the host share grows past it.
 const SHARE_CAP: usize = 48 * 1024 * 1024;
@@ -79,7 +79,7 @@ const DTB_BASE: u32 = 0x0000_0100;
 const IMAGE_BASE: u32 = 0x0000_8000;
 /// Pre-device-tree kernels (2.6) receive ATAGS at the ARM boot protocol
 /// parameter block address.  `PLAT_PHYS_OFFSET` is patched to 0, so this is
-/// `0x100` exactly as in `arm-run`.
+/// `0x100` exactly as in `rbrix`.
 const ATAGS_BASE: u32 = 0x0000_0100;
 const ATAGS_RAM_DEFAULT: u32 = 128;
 /// Default initramfs load address for the 3.19 kernel. The JS can move it with
@@ -201,7 +201,7 @@ fn machine() -> &'static mut Machine {
     unsafe {
         let slot = &mut *addr_of_mut!(MACHINE);
         if slot.is_none() {
-            *slot = Some(Machine::with_9p(RAM_SIZE, host_fs(), b"armjs"));
+            *slot = Some(Machine::with_9p(RAM_SIZE, host_fs(), b"share"));
         }
         match slot.as_mut() {
             Some(machine) => machine,
@@ -214,8 +214,8 @@ fn install_share() {
     unsafe {
         let slot = &mut *addr_of_mut!(MACHINE);
         match slot.as_mut() {
-            Some(machine) => machine.install_9p(host_fs(), b"armjs"),
-            None => *slot = Some(Machine::with_9p(RAM_SIZE, host_fs(), b"armjs")),
+            Some(machine) => machine.install_9p(host_fs(), b"share"),
+            None => *slot = Some(Machine::with_9p(RAM_SIZE, host_fs(), b"share")),
         }
     }
 }
