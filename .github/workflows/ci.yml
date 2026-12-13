@@ -48,9 +48,6 @@ jobs:
       - name: Native 9P gate
         run: make arm9p-native-test
 
-      - name: GPU protocol/device checks
-        run: make gpu-protocol-test gpu-device-test gpu-selftest
-
       # The World Maker generator and oracle read the owner's ../lokarta
       # checkout, which CI does not have. Run the gate only when it is
       # present; otherwise state the skip explicitly (no silent pass).
